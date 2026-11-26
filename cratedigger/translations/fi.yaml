@@ -1,0 +1,30 @@
+configuration:
+  ma_url:
+    name: Music Assistantin osoite
+    description: >-
+      Valinnainen. Jätä tyhjäksi, niin Music Assistant -sovellus haetaan automaattisesti.
+      Esimerkki: http://<palvelin>:8095
+  ma_token:
+    name: Music Assistantin tunniste
+    description: Long-lived token, luodaan Music Assistantissa kohdassa Settings → Profile.
+  ma_player:
+    name: Soitin
+    description: >-
+      Soittimen nimi Music Assistantissa. Valinnainen: soittimen voi valita myös sovelluksen
+      asetussivulla (⚙), ja se menee tämän edelle. Ei tarvita, jos soittimia on vain yksi.
+  block_holiday_music:
+    name: "Estosanat: joulumusiikki"
+    description: >-
+      Valmis sanalista (suomen- ja englanninkieliset joulusanat). Kappaleet, joiden nimessä tai
+      albumissa on jokin sanoista, poistetaan jonosta kaikissa profiileissa ympäri vuoden.
+      Itse toivotut kappaleet saavat soida.
+  blocked_words:
+    name: Estosanat
+    description: >-
+      Omat sanat. Kappaleet, joiden nimessä tai albumissa on jokin niistä, poistetaan jonosta
+      kaikissa profiileissa. Osittainen osuma riittää, kirjainkoolla ei väliä.
+network:
+  8000/tcp: >-
+    Suora pääsy ILMAN KIRJAUTUMISTA (oletuksena pois). Tarvitaan puhelimen aloitusnäytön
+    pikakuvakkeeseen ja esiasetusosoitteisiin (esim. WiiM). Kun portti on auki, kuka tahansa
+    kotiverkossa voi ohjata musiikkia. Sivupalkki toimii ilman sitä.

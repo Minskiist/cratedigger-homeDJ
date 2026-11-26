@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15111F">
+  <meta name="apple-mobile-web-app-title" content="Cratedigger">
+  <title>Cratedigger</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="static/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="static/icons/favicon-32.png">
+  <link rel="icon" type="image/svg+xml" href="static/icons/logo.svg">
+  <link rel="preload" href="static/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <!-- Kuvakkeet (SVG-symbolit, käytetään <use>-elementeillä) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-takaisin" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-eteen" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-haku" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></g></symbol>
+    <symbol id="i-kipina" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sydan" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-saatimet" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-ratas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+    <symbol id="i-tauko" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-soita" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></symbol>
+    <symbol id="i-seuraava" viewBox="0 0 24 24"><path d="M5 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 5 5.5z" fill="currentColor"/><rect x="17" y="5" width="3" height="14" rx="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-kaiutin" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-paluu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></g></symbol>
+    <symbol id="i-valittu" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <main class="sovellus">
+
+    <!-- ===== Kuka kuuntelee / Mistä lähdetään ===== -->
+    <section id="aloitus" class="nakyma">
+      <div id="vaihe-kuka">
+        <header class="ylapalkki">
+          <div class="brandi">
+            <img class="brandi-logo" src="static/icons/logo.svg" alt="" width="40" height="40">
+            <span class="brandi-tekstit">
+              <span class="brandi-nimi">Cratedigger</span>
+              <span class="brandi-ala">Koti-DJ</span>
+            </span>
+          </div>
+          <button id="hallinta-nappi" class="pyorea" type="button" aria-label="Asetukset">
+            <svg width="24" height="24"><use href="#i-ratas"/></svg>
+          </button>
+        </header>
+        <h1 class="otsikko">Kuka kuuntelee?</h1>
+        <div id="profiilit" class="profiilit"></div>
+      </div>
+
+      <div id="vaihe-mista" hidden>
+        <header class="ylapalkki">
+          <button id="takaisin-profiileihin" class="takaisin" type="button">
+            <svg width="20" height="20"><use href="#i-takaisin"/></svg>Profiilit
+          </button>
+          <button id="asetukset-nappi" class="pyorea" type="button" aria-label="Profiilin asetukset">
+            <svg width="22" height="22"><use href="#i-saatimet"/></svg>
+          </button>
+        </header>
+        <div class="profiilin-otsake">
+          <span id="valittu-pallo" class="pallo pallo-iso"></span>
+          <h1 id="valittu-profiili" class="otsikko otsikko-rivi"></h1>
+        </div>
+        <div class="toimintonapit">
+          <button id="toivo-aloitus" class="toimintonappi" type="button">
+            <svg class="vari-oranssi" width="20" height="20"><use href="#i-haku"/></svg>Toivo DJ:ltä
+          </button>
+          <button id="lisaa-suosikki" class="toimintonappi" type="button">
+            <svg class="vari-linkki" width="20" height="20"><use href="#i-plus"/></svg>Suosikkiartisti
+          </button>
+        </div>
+        <h2 class="ryhmaotsikko">Mistä lähdetään?</h2>
+        <div id="lahtopisteet" class="tiilet"></div>
+      </div>
+
+      <div class="minisoitin-tila" aria-hidden="true"></div>
+      <div id="minisoitin" class="minisoitin" hidden>
+        <button id="minisoitin-avaa" class="minisoitin-avaa" type="button">
+          <span class="kansi-pieni"><img id="minisoitin-kansi" alt="" hidden></span>
+          <span class="minisoitin-tekstit">
+            <span id="minisoitin-otsake" class="minisoitin-otsake">Nyt soi</span>
+            <span id="minisoitin-kappale" class="minisoitin-kappale"></span>
+          </span>
+        </button>
+        <button id="minisoitin-nappi" class="pyorea pyorea-oranssi" type="button" aria-label="Tauko">
+          <svg width="22" height="22"><use href="#i-tauko"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ===== Nyt soi ===== -->
+    <section id="nyt" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="alkuun" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg>Takaisin
+        </button>
+        <p id="nyt-lahde" class="ylapalkki-teksti"></p>
+      </header>
+
+      <div id="muu-kaytto" class="muu-kaytto" role="status" hidden>
+        <p class="muu-kaytto-otsikko">Soitin on muussa käytössä</p>
+        <p id="muu-kaytto-lahde" class="muu-kaytto-lahde"></p>
+      </div>
+
+      <div class="nyt-ruudukko">
+        <div id="levy-alue" class="levy-alue paikallaan">
+          <div class="levy">
+            <div class="levy-hehku" aria-hidden="true"></div>
+            <div class="levy-kiekko">
+              <span class="levy-etiketti">
+                <img id="kansi" alt="" hidden>
+                <span id="kansi-tyhja" class="levy-tyhja" aria-hidden="true"></span>
+                <span class="levy-reika" aria-hidden="true"></span>
+              </span>
+            </div>
+            <div class="levy-kiilto" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="nyt-tiedot">
+          <div class="kappaletiedot">
+            <p id="kappale" class="kappale">Ladataan…</p>
+            <p id="artisti" class="artisti"></p>
+          </div>
+
+          <div class="edistyminen" aria-hidden="true">
+            <div class="edistyminen-palkki"><div id="edistyminen-palkki"></div></div>
+            <div class="ajat"><span id="aika-kulunut"></span><span id="aika-kesto"></span></div>
+          </div>
+
+          <div class="ohjaimet">
+            <button id="en-tykkaa" class="ohjain arvio" type="button" aria-label="En tykkää, ohita">💩</button>
+            <button id="tauko-jatka" class="ohjain ohjain-iso" type="button" aria-label="Tauko">
+              <svg id="ikoni-tauko" width="34" height="34"><use href="#i-tauko"/></svg>
+              <svg id="ikoni-soita" width="34" height="34" hidden><use href="#i-soita"/></svg>
+            </button>
+            <button id="seuraava" class="ohjain" type="button" aria-label="Seuraava">
+              <svg width="26" height="26"><use href="#i-seuraava"/></svg>
+            </button>
+            <button id="tykkaa" class="ohjain arvio" type="button" aria-pressed="false" aria-label="Tykkään">👍</button>
+          </div>
+
+          <div class="tidal-rivi">
+            <button id="tidal-valinta" class="lappu" type="button" aria-pressed="false" hidden>
+              <svg width="16" height="16"><use href="#i-plus"/></svg>Tidal-suosikkeihin
+            </button>
+          </div>
+
+          <div class="aanenvoimakkuus">
+            <svg class="vari-himmea" width="22" height="22"><use href="#i-kaiutin"/></svg>
+            <input id="aani" type="range" min="0" max="100" step="1" aria-label="Äänenvoimakkuus">
+            <span id="aani-arvo" class="aani-arvo"></span>
+          </div>
+        </div>
+      </div>
+
+      <button id="toivo-nyt" class="leveanappi" type="button">
+        <svg class="vari-oranssi" width="20" height="20"><use href="#i-haku"/></svg>Toivo DJ:ltä
+      </button>
+    </section>
+
+    <!-- ===== Toivo DJ:ltä ===== -->
+    <section id="toive" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="toive-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg>Takaisin
+        </button>
+      </header>
+      <h1 class="otsikko otsikko-tiivis">Toivo DJ:ltä</h1>
+      <div id="toive-profiilit" class="valintalaput" role="radiogroup" aria-label="Kenen toive"></div>
+      <form id="toive-lomake" class="hakukentta" autocomplete="off">
+        <svg width="22" height="22"><use href="#i-haku"/></svg>
+        <input id="toive-haku" type="search" enterkeyhint="search"
+               placeholder="Kappale tai artisti" aria-label="Hae kappaletta tai artistia">
+      </form>
+      <p id="toive-tila" class="tilateksti" hidden></p>
+      <ul id="toive-tulokset" class="tulokset"></ul>
+    </section>
+
+    <!-- ===== Lisää suosikkiartisti ===== -->
+    <section id="suosikki" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="suosikki-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg>Takaisin
+        </button>
+      </header>
+      <h1 class="otsikko otsikko-tiivis">Suosikkiartisti</h1>
+      <p id="suosikki-profiili" class="tilateksti"></p>
+      <form id="suosikki-lomake" class="hakukentta" autocomplete="off">
+        <svg width="22" height="22"><use href="#i-haku"/></svg>
+        <input id="suosikki-haku" type="search" enterkeyhint="search" placeholder="Artistin nimi" aria-label="Hae artistia">
+      </form>
+      <div class="tidal-rivi tidal-rivi-vasen">
+        <button id="suosikki-tidal" class="lappu" type="button" aria-pressed="false" hidden>
+          <svg width="16" height="16"><use href="#i-plus"/></svg>Myös Tidal-suosikkeihin
+        </button>
+      </div>
+      <p id="suosikki-tila" class="tilateksti" hidden></p>
+      <ul id="suosikki-tulokset" class="tulokset tulokset-lisays"></ul>
+    </section>
+
+    <!-- ===== Tykkäykset ja estot (profiilin tiedot) ===== -->
+    <section id="asetukset" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="asetukset-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg><span id="asetukset-paluu">Takaisin</span>
+        </button>
+      </header>
+      <h1 id="asetukset-otsikko" class="otsikko otsikko-tiivis">Tykkäykset ja estot</h1>
+      <div id="asetukset-sisalto" class="ryhmat"></div>
+    </section>
+
+    <!-- ===== Asetukset ===== -->
+    <section id="hallinta" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="hallinta-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg>Takaisin
+        </button>
+      </header>
+      <h1 class="otsikko otsikko-tiivis">Asetukset</h1>
+
+      <h2 class="ryhmaotsikko">Soitin</h2>
+      <div class="ryhma">
+        <button id="soitin-rivi" class="rivi" type="button" aria-expanded="false">
+          <span id="soitin-nimi" class="rivi-nimi">…</span>
+          <span class="rivi-arvo">Vaihda<svg width="18" height="18"><use href="#i-eteen"/></svg></span>
+        </button>
+        <div id="soitinlista" class="soitinlista" role="radiogroup" aria-label="Soitin" hidden></div>
+      </div>
+
+      <h2 class="ryhmaotsikko">Profiilit</h2>
+      <div id="hallinta-profiilit" class="ryhma"></div>
+
+      <h2 class="ryhmaotsikko">Musiikki</h2>
+      <div class="ryhma">
+        <button id="estosanat-rivi" class="rivi" type="button">
+          <span class="rivi-nimi">Estosanat</span>
+          <span class="rivi-arvo"><span id="estosanat-arvo"></span><svg width="18" height="18"><use href="#i-eteen"/></svg></span>
+        </button>
+      </div>
+
+      <h2 class="ryhmaotsikko">Kaukosäädin</h2>
+      <div class="ryhma">
+        <button id="esiasetukset-rivi" class="rivi" type="button">
+          <span class="rivi-tekstit">
+            <span class="rivi-nimi">Esiasetusosoitteet</span>
+            <span class="rivi-lisa">WiiM-esiasetuksiin ja pikakuvakkeisiin</span>
+          </span>
+          <span class="rivi-arvo"><span id="esiasetukset-maara"></span><svg width="18" height="18"><use href="#i-eteen"/></svg></span>
+        </button>
+      </div>
+
+      <p id="versio" class="versio"></p>
+    </section>
+
+    <!-- ===== Esiasetusosoitteet ===== -->
+    <section id="esiasetukset" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="esiasetukset-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg>Asetukset
+        </button>
+      </header>
+      <h1 class="otsikko otsikko-tiivis">Esiasetusosoitteet</h1>
+      <div id="esiasetukset-sisalto" class="esiasetukset"></div>
+    </section>
+
+    <!-- ===== Estosanat ===== -->
+    <section id="estosanat" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="estosanat-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg>Asetukset
+        </button>
+      </header>
+      <h1 class="otsikko otsikko-tiivis">Estosanat</h1>
+      <div id="estosanat-sisalto"></div>
+    </section>
+
+    <!-- ===== Profiilin muokkaus ===== -->
+    <section id="profiilimuokkaus" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="profiilimuokkaus-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg><span id="pm-paluu">Asetukset</span>
+        </button>
+        <span id="pm-tallennus" class="ylapalkki-teksti" role="status">Tallentuu automaattisesti</span>
+      </header>
+      <div class="kentat">
+        <div><label class="kenttaotsikko" for="pm-nimi">Nimi</label>
+          <input id="pm-nimi" class="kentta" maxlength="40" autocomplete="off"></div>
+        <div><label class="kenttaotsikko" for="pm-kuvaus">Kuvaus</label>
+          <input id="pm-kuvaus" class="kentta" maxlength="80" placeholder="esim. Jazz, rock ja blues" autocomplete="off"></div>
+      </div>
+      <div class="ryhma">
+        <label class="kytkinrivi">
+          <span class="rivi-tekstit"><span class="rivi-nimi">Yllätä minut</span>
+            <span id="pm-discovery-lisa" class="rivi-lisa"></span></span>
+          <input id="pm-discovery" class="kytkin" type="checkbox" role="switch">
+        </label>
+        <div id="pm-lahdelista-rivi" class="kenttarivi">
+          <label class="kenttaotsikko" for="pm-lahdelista">Lähdesoittolista (valinnainen)</label>
+          <input id="pm-lahdelista" class="kentta" placeholder="Soittolistan nimi" autocomplete="off">
+        </div>
+        <label class="kytkinrivi">
+          <span class="rivi-tekstit"><span class="rivi-nimi">Saa lisätä Tidal-suosikkeja</span>
+            <span class="rivi-lisa">Vain lisäys, ei koskaan poistoa</span></span>
+          <input id="pm-suosikit" class="kytkin" type="checkbox" role="switch">
+        </label>
+      </div>
+
+      <h2 class="ryhmaotsikko">Lähtöpisteet</h2>
+      <div id="pm-lahtopisteet" class="ryhma"></div>
+
+      <h2 class="ryhmaotsikko">Kuuntelu</h2>
+      <div class="ryhma">
+        <button id="muokkaa-tietoja" class="rivi" type="button">
+          <span class="rivi-nimi">Tykkäykset ja estot</span>
+          <span class="rivi-arvo"><svg width="18" height="18"><use href="#i-eteen"/></svg></span>
+        </button>
+      </div>
+
+      <div id="pm-poisto" class="poistoalue"></div>
+    </section>
+
+    <!-- ===== Lähtöpisteen muokkaus ===== -->
+    <section id="lahtopistemuokkaus" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <button id="lm-takaisin" class="takaisin" type="button">
+          <svg width="20" height="20"><use href="#i-takaisin"/></svg><span id="lm-paluu">Takaisin</span>
+        </button>
+      </header>
+      <div><label class="kenttaotsikko" for="lm-nimi">Lähtöpisteen nimi</label>
+        <input id="lm-nimi" class="kentta" maxlength="40" placeholder="esim. Jazz-ilta" autocomplete="off"></div>
+      <div>
+        <p class="kenttaotsikko">Siemenet · DJ lähtee näistä liikkeelle</p>
+        <ul id="lm-siemenet" class="siemenet"></ul>
+      </div>
+      <div class="hakukortti">
+        <div class="segmentti" role="radiogroup" aria-label="Haun tyyppi">
+          <button id="lm-tyyppi-artisti" type="button" role="radio" aria-checked="true">Artisti</button>
+          <button id="lm-tyyppi-soittolista" type="button" role="radio" aria-checked="false">Soittolista</button>
+        </div>
+        <form id="lm-hakulomake" class="hakukentta hakukentta-kortissa" autocomplete="off">
+          <svg width="20" height="20"><use href="#i-haku"/></svg>
+          <input id="lm-haku" type="search" enterkeyhint="search" placeholder="Hae artistia" aria-label="Hae siementä">
+        </form>
+        <p id="lm-tila" class="tilateksti" hidden></p>
+        <ul id="lm-tulokset" class="tulokset tulokset-lisays"></ul>
+      </div>
+      <div class="alatoiminnot">
+        <button id="lm-tallenna" class="paanappi" type="button">Tallenna</button>
+        <div id="lm-poisto" class="poistoalue poistoalue-keski"></div>
+      </div>
+    </section>
+
+    <!-- ===== Ohjattu aloitus ===== -->
+    <section id="opas" class="nakyma" hidden>
+      <header class="ylapalkki">
+        <div class="brandi">
+          <img class="brandi-logo" src="static/icons/logo.svg" alt="" width="40" height="40">
+          <span class="brandi-tekstit">
+            <span class="brandi-nimi">Cratedigger</span>
+            <span class="brandi-ala">Koti-DJ</span>
+          </span>
+        </div>
+        <span id="opas-vaihe" class="ylapalkki-teksti"></span>
+      </header>
+      <div id="opas-1" class="opasvaihe">
+        <h1 class="otsikko otsikko-tiivis">Tervetuloa!</h1>
+        <p class="ohje">Aloitetaan ensimmäisestä profiilista. Profiili on kuuntelija tai kuuntelutapa,
+          esim. oma nimesi tai "Yhdessä". Jokaisella profiililla on omat tykkäykset ja estot.</p>
+        <div><label class="kenttaotsikko" for="opas-nimi">Profiilin nimi</label>
+          <input id="opas-nimi" class="kentta" maxlength="40" autocomplete="off"></div>
+        <button id="opas-1-seuraava" class="paanappi" type="button">Seuraava</button>
+      </div>
+      <div id="opas-2" class="opasvaihe" hidden>
+        <h1 class="otsikko otsikko-tiivis">Valitse soitin</h1>
+        <p class="ohje">Millä soittimella DJ soittaa? Lista tulee Music Assistantista.</p>
+        <div class="ryhma"><div id="opas-soittimet" class="soitinlista" role="radiogroup" aria-label="Soitin"></div></div>
+        <p id="opas-soitin-tila" class="ohje" hidden></p>
+        <button id="opas-2-seuraava" class="paanappi" type="button">Seuraava</button>
+      </div>
+      <div id="opas-3" class="opasvaihe" hidden>
+        <h1 class="otsikko otsikko-tiivis">Lisää lähtöpisteitä</h1>
+        <p class="ohje">Lähtöpiste on nappi, josta musiikki lähtee: esim. "Jazz" tai "Lempibändit".
+          Lisää 1–3 lähtöpistettä. Niitä voi lisätä ja muokata myöhemmin asetuksista.</p>
+        <div id="opas-lahtopisteet" class="ryhma"></div>
+        <button id="opas-valmis" class="paanappi" type="button" disabled>Valmis, kuunnellaan!</button>
+      </div>
+    </section>
+
+    <div id="ilmoitus" class="ilmoitus" role="status" hidden>
+      <span id="ilmoitus-teksti"></span>
+      <button id="ilmoitus-nappi" class="ilmoitus-nappi" type="button" hidden></button>
+    </div>
+  </main>
+
+  <script src="static/app.js"></script>
+</body>
+</html>

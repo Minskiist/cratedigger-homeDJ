@@ -1,0 +1,49 @@
+<p align="center">
+  <img src="logo.png" width="120" alt="Cratedigger-logo">
+</p>
+
+# Cratedigger – Koti-DJ Music Assistantille
+
+**Valitse, kuka kuuntelee ja mistä lähdetään. Cratedigger pitää musiikin soimassa.**
+
+Cratedigger on Home Assistant -sovellus kotiin, jossa musiikkimaut eroavat. Jokaisella on oma
+profiili ja omat lähtöpisteet (muutama artisti tai soittolista). Napauta lähtöpistettä, niin
+Music Assistant soittaa siitä loputonta radiota. Tykkäykset 👍 ja estot 💩 muistetaan
+profiilikohtaisesti, joten kukaan ei sotke toisen makua.
+
+English: [README.md](README.md)
+
+## Ominaisuudet
+
+- Profiilit ja lähtöpisteet, loputon radio Music Assistantin kautta
+- Toivo DJ:ltä: toive seuraavaksi, sitten samankaltaista tai takaisin nykyiseen kanavaan
+- Tykkäykset, estot ja kuunteluhistoria profiileittain
+- Yllätä minut: uutta musiikkia lähellä profiilin makua
+- Estosanat, esim. joululaulut pois jonosta ympäri vuoden
+- Esiasetukset osoitteina (esim. WiiM-kaukosäätimen napit)
+- Home Assistantin sivupalkki ja kirjautuminen, valinnainen suora portti
+- Käyttöliittymä englanniksi ja suomeksi
+
+## Asennus
+
+1. Home Assistantissa: **Asetukset → Sovellukset → Sovelluskauppa → ⋮ → Repositoriot**, lisää
+   `https://github.com/Minskiist/cratedigger-homeDJ`
+2. Asenna **Cratedigger**.
+3. Luo Music Assistantissa long-lived token (**Settings → Profile**) ja liitä se sovelluksen
+   asetukseen `ma_token`.
+4. Käynnistä sovellus ja avaa **Cratedigger** sivupalkista.
+
+Ohjeet: [cratedigger/DOCS.fi.md](cratedigger/DOCS.fi.md)
+
+**Testattu kokoonpano:** Tidal + WiiM Ultra.
+
+**Huom:** valinnaisessa suorassa portissa (8000) ei ole kirjautumista. Se on oletuksena pois päältä.
+
+## Tarina
+
+Cratedigger syntyi Koti-DJ:nä, lahjana puolisolleni. Minä suunnittelin ja testasin, koodin
+kirjoitti [Claude Code](https://claude.com/claude-code).
+
+## Lisenssi
+
+[MIT](LICENSE) © 2026 Minna Purkunen

@@ -1,0 +1,30 @@
+configuration:
+  ma_url:
+    name: Music Assistant URL
+    description: >-
+      Optional. Leave empty to find the Music Assistant app automatically.
+      Example: http://<your-server>:8095
+  ma_token:
+    name: Music Assistant token
+    description: Long-lived token, created in Music Assistant under Settings → Profile.
+  ma_player:
+    name: Player
+    description: >-
+      Player name in Music Assistant. Optional: you can also choose the player on the app's
+      settings page (⚙), which takes precedence. Not needed if Music Assistant has only one player.
+  block_holiday_music:
+    name: "Blocked words: Holiday music"
+    description: >-
+      Ready-made word list (English and Finnish Christmas words). Songs whose title or album
+      contains one of the words are removed from the queue in all profiles, all year.
+      Songs you request yourself may still play.
+  blocked_words:
+    name: Blocked words
+    description: >-
+      Your own words. Songs whose title or album contains one of them are removed from the
+      queue in all profiles. Partial match, case-insensitive.
+network:
+  8000/tcp: >-
+    Direct access WITHOUT LOGIN (off by default). Needed for a phone home screen shortcut and
+    for preset URLs (e.g. WiiM). When on, anyone on your home network can control the music.
+    The sidebar works without it.

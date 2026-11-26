@@ -1,0 +1,45 @@
+# Cratedigger: profiles and starting points (import format)
+#
+# Copy this file as profiilit.yaml into the app's config folder
+# (/addon_configs/<repo>_cratedigger/ in Studio Code Server or Samba).
+# It is imported into the database on the next start, only if there are no profiles yet.
+#
+# Each starting point (lahtopiste) has seeds (siemenet). A seed is either
+#   - artisti: Artist name          (looked up in Music Assistant search)
+#   - soittolista: Playlist name    (library first, then search)
+# Pin an exact artist with its Music Assistant URI when names collide:
+#   - artisti: Lama
+#     uri: tidal--xxxx://artist/123
+#
+# "satunnainen: true" picks one of the profile's other starting points at random.
+#
+# Per-profile settings (all optional):
+#   allow_provider_favorites: false   # may this profile add favourites to the music service (default off)
+#   discovery: true                   # "Yllätä minut" / Surprise me: new music close to the profile's taste
+#   discovery_source_playlist: ...    # playlist used as the taste source (else likes + favourite artists)
+#
+# Blocked words (e.g. the ready-made Holiday music list) are app options, not part of this file.
+
+profiilit:
+  - id: alex
+    nimi: Alex
+    kuvaus: Wide taste, happy to wander between styles.
+    lahtopisteet:
+      - nimi: Jazz
+        siemenet:
+          - artisti: Bill Evans
+          - artisti: Miles Davis
+      - nimi: Classical
+        siemenet:
+          - artisti: Johann Sebastian Bach
+          - artisti: Arvo Pärt
+
+  - id: sam
+    nimi: Sam
+    kuvaus: Familiar songs, staying close to the starting point.
+    discovery_source_playlist: My Favourites
+    lahtopisteet:
+      - nimi: Pop
+        siemenet:
+          - artisti: Dua Lipa
+          - artisti: Sabrina Carpenter

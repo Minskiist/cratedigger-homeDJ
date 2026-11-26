@@ -1,0 +1,49 @@
+# Cratedigger (Koti-DJ): Home Assistant app.
+# Reference: https://contributors.home-assistant.io/apps/reference/configuration/
+#
+# Bump the version whenever the package changes: Home Assistant rebuilds
+# the app only when the version changes.
+name: Cratedigger
+version: "3.2.0"
+slug: cratedigger
+description: Home DJ for Music Assistant – endless radio from your own starting points, with 👍/💩 learning.
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+# The base image's S6 overlay is PID 1, so Supervisor's own init is off.
+init: false
+# Sidebar (ingress): Home Assistant handles login. The app accepts ingress port requests
+# only from the Supervisor (172.30.32.2).
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:album
+panel_title: Cratedigger
+# Every Home Assistant user of the household may use the DJ, not only admins.
+panel_admin: false
+# Direct port without login (phone home screen shortcut, WiiM presets). Off by default:
+# anyone on the home network can control the music when it is on. Turn it on under
+# the app's Network settings.
+ports:
+  8000/tcp: null
+# Read-only Supervisor API (role default): the app reads its own info to know whether
+# the direct port is on (shown on the settings page).
+hassio_api: true
+# Restart the app if the ingress port stops answering. Independent of Music Assistant.
+watchdog: "tcp://[HOST]:[PORT:8099]"
+# The app's own config folder: /config in the container. profiilit.yaml (import) and
+# migrate/ (data from the old Koti-DJ app) live there.
+map:
+  - type: app_config
+    read_only: false
+options:
+  block_holiday_music: false
+  blocked_words: []
+schema:
+  ma_url: url?
+  ma_token: password
+  ma_player: str?
+  block_holiday_music: bool
+  blocked_words:
+    - str
