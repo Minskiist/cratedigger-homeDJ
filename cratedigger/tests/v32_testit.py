@@ -148,15 +148,16 @@ tarkista(t["tapa"] == "kanava" and pm["option"] == "next" and "radio_mode" not i
 tarkista(dj.nykyinen.lahtopiste == "Jazz", "kanava: lähtöpiste ei vaihdu")
 
 # --- toive, kun mikään ei soi tai soitin on muussa käytössä: ei hiljaisia vaihtoja ---
+# 3.3.0: syy palautetaan koodina (käyttöliittymä kääntää), lokiin suomeksi.
 for tila, syy in (("ei_toistoa", "mikään ei soinut"), ("muu", "soitin oli muussa käytössä")):
     for tapa in ("samankaltainen", "kanava"):
         ma, dj = uusi_dj(tila=tila)
         loki.rivit.clear()
         t = aja(toive(dj, tapa))
         pm = ma.play_media()[-1]
-        tarkista(t == {"tapa": "heti", "syy": syy}, f"{tila}, {tapa}: alkaa heti, syy palautetaan ({syy})")
+        tarkista(t == {"tapa": "heti", "syy": tila}, f"{tila}, {tapa}: alkaa heti, syyn koodi palautetaan ({tila})")
         tarkista(pm["option"] == "replace" and pm.get("radio_mode") is True, f"{tila}, {tapa}: heti radiona")
-        tarkista(any("alkaa heti radiona" in r and syy in r for r in loki.rivit), f"{tila}, {tapa}: syy lokissa")
+        tarkista(any("alkaa heti radiona" in r and syy in r for r in loki.rivit), f"{tila}, {tapa}: syy lokissa ({syy})")
 
 # 3.2.1: vanhat tavat (radio, seuraava) muunnetaan uusiksi, ks. v321_testit.py
 r = TestClient(main.app).post("/api/toive", json={"profiili": "alex", "uri": "u", "kappale": "k", "tapa": "jokin"})

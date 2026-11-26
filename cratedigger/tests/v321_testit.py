@@ -183,14 +183,18 @@ tarkista(v and v.group(1).isdigit(), "ilman Supervisorin versiota: tiedostojen m
 
 # --- app.js: 422-virhe luettavaksi (ajetaan Nodella, jos se on asennettu) ---
 koodi = (JUURI / "static" / "app.js").read_text(encoding="utf-8")
-alku = koodi.index("function virheteksti(")
-loppu = koodi.index("\n}\n", alku) + 3
-testi = koodi[alku:loppu] + """
-const t = virheteksti([{type: "string_pattern_mismatch", loc: ["body", "tapa"], msg: "String should match pattern"}]);
-console.log(JSON.stringify([t, virheteksti("Soitin ei vastaa"), virheteksti({msg: "x"}), virheteksti(null)]));
+# 3.3.0: virheteksti käyttää käännöksiä, joten mukaan otetaan koko i18n-ydin ja suomen käännökset.
+alku = koodi.index("// ---- i18n alku")
+loppu = koodi.index("// ---- i18n loppu")
+fi_json = (JUURI / "static" / "i18n" / "fi.json").read_text(encoding="utf-8")
+testi = koodi[alku:loppu] + f"kaannokset = {fi_json};\nvarakaannokset = kaannokset;\n" + """
+const e422 = virheteksti([{type: "string_pattern_mismatch", loc: ["body", "tapa"], msg: "String should match pattern"}]);
+console.log(JSON.stringify([e422, virheteksti("Soitin ei vastaa"), virheteksti({msg: "x"}), virheteksti(null)]));
 """
 try:
-    tulos = subprocess.run(["node", "-e", testi], capture_output=True, text=True, encoding="utf-8", timeout=20)
+    js = hak / "virheteksti_testi.js"  # tiedostona: Windowsin komentorivi on liian lyhyt käännöksille
+    js.write_text(testi, encoding="utf-8")
+    tulos = subprocess.run(["node", str(js)], capture_output=True, text=True, encoding="utf-8", timeout=20)
 except FileNotFoundError:
     tulos = None
 if tulos is None:

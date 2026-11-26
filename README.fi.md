@@ -10,6 +10,13 @@
 
 **Valitse, kuka kuuntelee ja mistä lähdetään. Cratedigger pitää musiikin soimassa.**
 
+<p align="center">
+  <img src="docs/screenshots/fi-who-is-listening.png" width="200" alt="Kuka kuuntelee?">
+  <img src="docs/screenshots/fi-starting-points.png" width="200" alt="Lähtöpisteet">
+  <img src="docs/screenshots/fi-now-playing.png" width="200" alt="Nyt soi">
+  <img src="docs/screenshots/fi-ask-the-dj.png" width="200" alt="Toivo DJ:ltä">
+</p>
+
 Cratedigger on Home Assistant -sovellus kotiin, jossa musiikkimaut eroavat. Jokaisella on oma
 profiili ja omat lähtöpisteet (muutama artisti tai soittolista). Napauta lähtöpistettä, niin
 Music Assistant soittaa siitä loputonta radiota. Tykkäykset 👍 ja estot 💩 muistetaan
@@ -26,7 +33,8 @@ English: [README.md](README.md)
 - Estosanat, esim. joululaulut pois jonosta ympäri vuoden
 - Esiasetukset osoitteina (esim. WiiM-kaukosäätimen napit)
 - Home Assistantin sivupalkki ja kirjautuminen, valinnainen suora portti
-- Käyttöliittymä englanniksi ja suomeksi
+- Käyttöliittymä englanniksi ja suomeksi: kieli valitaan automaattisesti selaimen kielen mukaan
+  (suomenkielinen selain → suomi, muut → englanti), tai sen voi valita asetuksista laitekohtaisesti
 
 ## Asennus
 

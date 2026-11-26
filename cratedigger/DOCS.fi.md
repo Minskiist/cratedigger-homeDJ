@@ -22,6 +22,16 @@ Jos mikään ei soi DJ:n kautta (soitin on hiljaa tai muussa käytössä), toive
 ja siitä kerrotaan. Cratedigger asettaa oman jononsa toiston ja sekoituksen pois päältä, kun se
 käynnistää lähtöpisteen tai toiveen, jotta mikään kappale ei jää pyörimään.
 
+## Kieli
+
+Käyttöliittymä on englanniksi ja suomeksi. Oletuksena (**Automaattinen**) kieli seuraa selaimen
+kieltä: suomenkielinen selain saa suomen, muut englannin. Kielen voi valita itse kohdasta
+**Asetukset → Kieli / Language**: **English** tai **Suomi**. Valinta tallennetaan selaimeen, joten
+jokainen puhelin tai tabletti voi käyttää omaa kieltään. Profiilien ja lähtöpisteiden nimet ovat
+omiasi, eikä niitä käännetä.
+
+[Kuvakaappaus: kieliasetus](https://github.com/Minskiist/cratedigger-homeDJ/blob/main/docs/screenshots/fi-settings.png)
+
 ## Suora portti (valinnainen)
 
 Sivupalkki käyttää Home Assistantin kirjautumista. Puhelimen aloitusnäytön pikakuvake ja

@@ -5,7 +5,7 @@ import logging
 import random
 from dataclasses import dataclass, field
 
-from .ma_client import MAClient, MAVirhe
+from .ma_client import KoodattuVirhe, MAClient, MAVirhe
 from .profiilit import Lahtopiste, Profiili, Siemen
 from .tietokanta import Tietokanta, kappaleavain, normalisoi
 
@@ -22,14 +22,14 @@ LOPPUUN_MARGINAALI_S = 20   # kappale kuunneltiin loppuun, jos jäljellä oli al
 # Toivetavat (3.2.0): molemmat soivat nykyisen kappaleen jälkeen.
 TOIVETAVAT = ("samankaltainen", "kanava")
 TAYDENNYS_VIIVE_S = 15      # toiveradion jälkeen: näin monen sekunnin päästä tarkistetaan jono
-EI_SOI_SYYT = {             # miksi toive alkoi heti (näytetään käyttäjälle ja lokiin)
+EI_SOI_SYYT = {             # miksi toive alkoi heti: koodi käyttöliittymälle, teksti lokiin
     "muu": "soitin oli muussa käytössä",
     "ei_toistoa": "mikään ei soinut",
     "ei_saatavilla": "soitin ei vastannut",
 }
 
 
-class Ristiriita(Exception):
+class Ristiriita(KoodattuVirhe):
     """Toiminto ei sovi tilanteeseen (esim. soitin muussa käytössä). HTTP 409."""
 
 
@@ -94,14 +94,14 @@ class DJ:
                 if len(soittimet) != 1:
                     nimet = ", ".join(sorted(str(p.get("name")) for p in soittimet)) or "ei yhtään"
                     raise MAVirhe(f"Valitse soitin Cratediggerin asetussivulla (⚙). "
-                                  f"Music Assistantin soittimet: {nimet}.")
+                                  f"Music Assistantin soittimet: {nimet}.", "choose_player", soittimet=nimet)
                 self.soittimen_nimi = soittimet[0].get("name") or ""
                 log.info("Soitinta ei ole asetettu; Music Assistantissa on vain yksi: '%s'", self.soittimen_nimi)
             osumat = [p for p in soittimet if p.get("name") == self.soittimen_nimi]
             if len(osumat) != 1:
                 raise MAVirhe(
-                    f"Soitinta '{self.soittimen_nimi}' ei löytynyt yksiselitteisesti ({len(osumat)} osumaa)."
-                )
+                    f"Soitinta '{self.soittimen_nimi}' ei löytynyt yksiselitteisesti ({len(osumat)} osumaa).",
+                    "player_ambiguous", nimi=self.soittimen_nimi, osumia=len(osumat))
             self._player_id = osumat[0]["player_id"]
             log.info("Soitin '%s' = %s", self.soittimen_nimi, self._player_id)
         return self._player_id
@@ -154,7 +154,7 @@ class DJ:
             return lahtopiste
         vaihtoehdot = [l for l in profiili.lahtopisteet if not l.satunnainen and l.siemenet]
         if not vaihtoehdot:
-            raise MAVirhe("Yllätettävää ei ole: profiililla ei ole lähtöpisteitä, joissa on siemeniä.")
+            raise MAVirhe("Yllätettävää ei ole: profiililla ei ole lähtöpisteitä, joissa on siemeniä.", "random_no_startpoints")
         valittu = random.choice(vaihtoehdot)
         log.info("Yllätä minut -> %s", valittu.nimi)
         return valittu
@@ -175,7 +175,8 @@ class DJ:
                             profiili.nimi, lahtopiste.nimi, siemen.tyyppi, siemen.nimi)
 
         if not uris:
-            raise MAVirhe(f"Lähtöpisteelle '{lahtopiste.nimi}' ei löytynyt yhtään siementä.")
+            raise MAVirhe(f"Lähtöpisteelle '{lahtopiste.nimi}' ei löytynyt yhtään siementä.", "seeds_not_found",
+                          nimi=lahtopiste.nimi)
         await self._kaynnista_radio(tulos, uris)
         return tulos
 
@@ -199,7 +200,7 @@ class DJ:
         (enintään 10, satunnaisesti valittuna)."""
         siemenet = self.tk.tykatyt_siemenet(profiili.id) if self.tk else []
         if not siemenet:
-            raise MAVirhe("Tykätyt: profiililla ei ole vielä tykkäyksiä eikä suosikkiartisteja.")
+            raise MAVirhe("Tykätyt: profiililla ei ole vielä tykkäyksiä eikä suosikkiartisteja.", "liked_empty")
         tulos = Kaynnistystulos(profiili=profiili.nimi, lahtopiste=TYKATYT, loydetyt=siemenet,
                                 profiili_id=profiili.id)
         log.info("[%s / %s] siemenet: %s", profiili.nimi, TYKATYT, ", ".join(s["nimi"] for s in siemenet))
@@ -259,10 +260,10 @@ class DJ:
         """Uutta musiikkia lähellä profiilin makua: 3 suosikkiartistia -> samankaltaiset ->
         niiden samankaltaiset. Suosikit pois, 5–8 artistia siemeniksi."""
         if not profiili.discovery:
-            raise MAVirhe("Yllätä minut (uutuudet) ei ole käytössä tässä profiilissa.")
+            raise MAVirhe("Yllätä minut (uutuudet) ei ole käytössä tässä profiilissa.", "surprise_disabled")
         suosikit = await self._suosikkiartistit_yllatykseen(profiili)
         if not suosikit:
-            raise MAVirhe("Yllätä minut: suosikkiartisteja ei löytynyt.")
+            raise MAVirhe("Yllätä minut: suosikkiartisteja ei löytynyt.", "surprise_no_favorites")
         tutut = {normalisoi(a["nimi"]) for a in suosikit}
         lahdot = random.sample(suosikit, min(YLLATA_LAHTOJA, len(suosikit)))
 
@@ -294,7 +295,7 @@ class DJ:
         valitut = random.sample(kaukaiset, min(maara, len(kaukaiset)))
         valitut += random.sample(laheiset, min(maara - len(valitut), len(laheiset)))
         if not valitut:
-            raise MAVirhe("Yllätä minut: uusia artisteja ei löytynyt. Yritä uudelleen.")
+            raise MAVirhe("Yllätä minut: uusia artisteja ei löytynyt. Yritä uudelleen.", "surprise_no_new_artists")
 
         log.info("[%s / %s] lähtö: %s | ehdokkaita %d (2. askel %d), suosikkeja suodatettu %d",
                  profiili.nimi, YLLATA, ", ".join(a["nimi"] for a in lahdot), len(ehdokkaat),
@@ -414,21 +415,23 @@ class DJ:
 
         Jos DJ:n jono ei soi (ei toistoa tai soitin muussa käytössä), toive alkaa heti radiona
         (tapa "heti"), ja syy palautetaan käyttäjälle näytettäväksi. Ei hiljaisia vaihtoja.
-        Palauttaa {"tapa": toteutunut tapa, "syy": syy tai None}.
+        Palauttaa {"tapa": toteutunut tapa, "syy": syyn koodi tai None}. Koodit (3.3.0): "muu",
+        "ei_toistoa", "ei_saatavilla" tai "ei_dj"; käyttöliittymä kääntää ne.
         """
         if tapa not in TOIVETAVAT:
-            raise MAVirhe(f"Tuntematon toivetapa: {tapa}")
+            raise MAVirhe(f"Tuntematon toivetapa: {tapa}", "unknown_wish_mode", tapa=tapa)
         self._toivotut.add(uri)
         pid = await self.player_id()
         kaytto = (await self.nyt_soi()).get("kaytto")
-        syy = None if kaytto == "dj" else EI_SOI_SYYT.get(kaytto, "DJ:n jono ei soinut")
+        syy = None if kaytto == "dj" else (kaytto if kaytto in EI_SOI_SYYT else "ei_dj")
         await self._toisto_ja_sekoitus_pois(pid)
 
         nykyinen = Kaynnistystulos(
             profiili=profiili.nimi, lahtopiste=f"Toive: {kappale}",
             loydetyt=[{"tyyppi": "kappale", "nimi": kappale, "uri": uri}], profiili_id=profiili.id)
         if syy:
-            log.info("[%s] toive alkaa heti radiona, koska %s (valittu tapa: %s)", profiili.nimi, syy, tapa)
+            log.info("[%s] toive alkaa heti radiona, koska %s (valittu tapa: %s)", profiili.nimi,
+                     EI_SOI_SYYT.get(syy, "DJ:n jono ei soinut"), tapa)
             await self.ma.kutsu("player_queues/play_media", queue_id=pid, media=[uri],
                                 option="replace", radio_mode=True)
             self._vapauta_muu()
@@ -550,7 +553,7 @@ class DJ:
             "seuraava": "players/cmd/next",
         }
         if toiminto not in komennot:
-            raise MAVirhe(f"Tuntematon toiminto: {toiminto}")
+            raise MAVirhe(f"Tuntematon toiminto: {toiminto}", "unknown_action", toiminto=toiminto)
         if toiminto == "seuraava":
             jono = await self.ma.kutsu("player_queues/get", queue_id=await self.player_id()) or {}
             self.ohitettu_kasin((jono.get("current_item") or {}).get("queue_item_id"))
@@ -640,14 +643,14 @@ class DJ:
         tai kappale vaihtui sillä välin, kun nappia painettiin."""
         n = await self.nyt_soi()
         if n.get("kaytto") != "dj":
-            raise Ristiriita("Soitin on muussa käytössä tai mikään ei soi.")
+            raise Ristiriita("Soitin on muussa käytössä tai mikään ei soi.", "nothing_from_dj")
         jono = await self.ma.kutsu("player_queues/get", queue_id=await self.player_id()) or {}
         kohde = jono.get("current_item") or {}
         tiedot = kappaletiedot(kohde)
         if not tiedot.get("avain") or tiedot["avain"] == "|":
-            raise Ristiriita("Nykyistä kappaletta ei tunnistettu.")
+            raise Ristiriita("Nykyistä kappaletta ei tunnistettu.", "track_unknown")
         if uri and tiedot.get("uri") != uri:
-            raise Ristiriita("Kappale vaihtui juuri. Yritä uudelleen.")
+            raise Ristiriita("Kappale vaihtui juuri. Yritä uudelleen.", "track_changed")
         return tiedot
 
     async def tykkaa_nyt(self, profiili_id: str, uri: str | None, tidal: bool = False) -> dict:
@@ -674,7 +677,7 @@ class DJ:
         että MA-asiakkaassa."""
         tarkista_suosikkioikeus(self.tk, profiili_id, True)
         if not uri:
-            raise MAVirhe("Kohteella ei ole tunnistetta, suosikiksi lisäys ei onnistu.")
+            raise MAVirhe("Kohteella ei ole tunnistetta, suosikiksi lisäys ei onnistu.", "favorite_no_uri")
         await self.ma.kutsu("music/favorites/add_item", profiili=profiili_id, item=uri)
         log.info("[%s] lisätty musiikkipalvelun suosikkeihin: %s (%s)", profiili_id, kuvaus, uri)
 
@@ -897,7 +900,7 @@ def _ulkoinen_kuva(url: str | None, ma_url: str) -> str | None:
     return url if url.startswith(("http://", "https://")) else None
 
 
-class EiOikeutta(Exception):
+class EiOikeutta(KoodattuVirhe):
     """Toiminto ei ole sallittu tälle profiilille (HTTP 403)."""
 
 
@@ -906,7 +909,7 @@ def tarkista_suosikkioikeus(tk: Tietokanta | None, profiili_id: str, lisays: boo
     (oletus pois). Sama tarkistus tehdään erikseen myös MA-asiakkaassa."""
     if lisays and not (tk and tk.salliiko_suosikit(profiili_id)):
         log.warning("Hylätty suosikin lisäys musiikkipalveluun profiilille %r", profiili_id)
-        raise EiOikeutta("Tämä profiili ei saa lisätä suosikkeja musiikkipalveluun.")
+        raise EiOikeutta("Tämä profiili ei saa lisätä suosikkeja musiikkipalveluun.", "favorites_not_allowed")
 
 
 def kappaletiedot(kohde: dict) -> dict:

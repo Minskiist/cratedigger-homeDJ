@@ -17,7 +17,7 @@ from . import profiilit as profiilit_mod
 from .asetukset import JUURI
 from .dj import DJ, TYKATYT, YLLATA, EiOikeutta, Ristiriita, tarkista_suosikkioikeus
 from .esiasetukset import OLETUSVASTAUS, VASTAUKSET, Esiasetusvahti, hiljainen_wav, osoiteavain
-from .ma_client import MAClient, MAVirhe
+from .ma_client import KoodattuVirhe, MAClient, MAVirhe
 from .tietokanta import Tietokanta, normalisoi
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -122,7 +122,17 @@ def _paivita_estosanat() -> None:
 
 def _virhe(e: MAVirhe) -> HTTPException:
     log.error("%s", e)
-    return HTTPException(status_code=502, detail=str(e))
+    return HTTPException(status_code=502, detail=e.detail())
+
+
+def virhe(status: int, koodi: str, viesti: str, **arvot) -> HTTPException:
+    """Käyttäjälle näkyvä virhe (3.3.0): käyttöliittymä kääntää koodin, viesti on suomenkielinen
+    varateksti. Arvot (esim. nimi) täydennetään käännökseen."""
+    return HTTPException(status, detail={"koodi": koodi, "viesti": viesti, "arvot": arvot})
+
+
+def _koodattu(status: int, e: KoodattuVirhe) -> HTTPException:
+    return HTTPException(status, detail=e.detail())
 
 
 # ---------- sivu ----------
@@ -217,7 +227,7 @@ async def lataa_profiilit():
         tila.profiilit = tila.tk.profiilit()
         _paivita_estosanat()
     except Exception as e:  # virheellinen YAML ei saa kaataa palvelua
-        raise HTTPException(status_code=400, detail=f"profiilit.yaml ei kelpaa: {e}")
+        raise virhe(400, "profiles_yaml_invalid", f"profiilit.yaml ei kelpaa: {e}", virhe=str(e))
     return {"profiileja": len(tila.profiilit)}
 
 
@@ -241,12 +251,12 @@ async def _kaynnista_lahtopiste(profiili_id: str, nimi: str) -> dict:
     pyynto = Kaynnistys(profiili=profiili_id, lahtopiste=nimi)
     profiili = next((p for p in tila.profiilit if p.id == pyynto.profiili), None)
     if not profiili:
-        raise HTTPException(404, f"Tuntematon profiili: {pyynto.profiili}")
+        raise virhe(404, "unknown_profile", f"Tuntematon profiili: {pyynto.profiili}", profiili=pyynto.profiili)
     if pyynto.lahtopiste == YLLATA and profiili.discovery:
         # Kokoaminen kestää noin puoli minuuttia; toinen painallus (esim. toiselta puhelimelta)
         # ei käynnistä uutta kokoamista päällekkäin.
         if _yllatys_lukko.locked():
-            raise HTTPException(409, "Yllätystä kootaan jo, odota hetki.")
+            raise virhe(409, "surprise_in_progress", "Yllätystä kootaan jo, odota hetki.")
         async with _yllatys_lukko:
             try:
                 tulos = await tila.dj.kaynnista_yllatys(profiili)
@@ -256,7 +266,7 @@ async def _kaynnista_lahtopiste(profiili_id: str, nimi: str) -> dict:
                 "loydetyt": tulos.loydetyt, "puuttuvat": []}
     if pyynto.lahtopiste == TYKATYT:
         if not tila.tk.on_tykattyja(profiili.id):
-            raise HTTPException(409, "Tykätyt: tykkää ensin jostain kappaleesta tai lisää suosikkiartisti.")
+            raise virhe(409, "liked_empty", "Tykätyt: tykkää ensin jostain kappaleesta tai lisää suosikkiartisti.")
         try:
             tulos = await tila.dj.kaynnista_tykatyt(profiili)
         except MAVirhe as e:
@@ -265,9 +275,11 @@ async def _kaynnista_lahtopiste(profiili_id: str, nimi: str) -> dict:
                 "loydetyt": tulos.loydetyt, "puuttuvat": []}
     lahtopiste = profiili.lahtopiste(pyynto.lahtopiste)
     if not lahtopiste:
-        raise HTTPException(404, f"Tuntematon lähtöpiste: {pyynto.lahtopiste}")
+        raise virhe(404, "unknown_startpoint", f"Tuntematon lähtöpiste: {pyynto.lahtopiste}",
+                    nimi=pyynto.lahtopiste)
     if not lahtopiste.kaytettavissa:
-        raise HTTPException(409, f"Lähtöpisteellä '{lahtopiste.nimi}' ei ole vielä siemeniä.")
+        raise virhe(409, "startpoint_no_seeds", f"Lähtöpisteellä '{lahtopiste.nimi}' ei ole vielä siemeniä.",
+                    nimi=lahtopiste.nimi)
     try:
         tulos = await tila.dj.kaynnista(profiili, lahtopiste)
     except MAVirhe as e:
@@ -343,7 +355,7 @@ async def esiasetus(profiili_id: str, avain: str):
 def _profiili(profiili_id: str) -> profiilit_mod.Profiili:
     profiili = next((p for p in tila.profiilit if p.id == profiili_id), None)
     if not profiili:
-        raise HTTPException(404, f"Tuntematon profiili: {profiili_id}")
+        raise virhe(404, "unknown_profile", f"Tuntematon profiili: {profiili_id}", profiili=profiili_id)
     return profiili
 
 
@@ -408,7 +420,7 @@ async def ohjaus(toiminto: str):
     try:
         # Ei ohjata toistoa, jota DJ ei hallitse (esim. Tidal-sovelluksesta lähetetty musiikki).
         if (await tila.dj.nyt_soi()).get("kaytto") == "muu":
-            raise HTTPException(409, "Soitin on muussa käytössä, joten DJ ei ohjaa sitä.")
+            raise virhe(409, "player_in_other_use", "Soitin on muussa käytössä, joten DJ ei ohjaa sitä.")
         await tila.dj.ohjaa(toiminto)
     except MAVirhe as e:
         raise _virhe(e)
@@ -429,9 +441,9 @@ async def tykkaa(pyynto: Arvio):
     try:
         return await tila.dj.tykkaa_nyt(pyynto.profiili, pyynto.uri, tidal=pyynto.tidal)
     except EiOikeutta as e:
-        raise HTTPException(403, str(e))
+        raise _koodattu(403, e)
     except Ristiriita as e:
-        raise HTTPException(409, str(e))
+        raise _koodattu(409, e)
     except MAVirhe as e:
         raise _virhe(e)
 
@@ -442,7 +454,7 @@ async def en_tykkaa(pyynto: Arvio):
     try:
         tulos = await tila.dj.en_tykkaa_nyt(pyynto.profiili, pyynto.uri)
     except Ristiriita as e:
-        raise HTTPException(409, str(e))
+        raise _koodattu(409, e)
     except MAVirhe as e:
         raise _virhe(e)
     return {**tulos, "profiili_nimi": profiili.nimi}
@@ -493,7 +505,7 @@ async def lisaa_suosikkiartisti(pyynto: Suosikkiartisti):
         if pyynto.tidal:
             await tila.dj.lisaa_tidal_suosikiksi(profiili.id, pyynto.uri, f"artisti {pyynto.nimi}")
     except EiOikeutta as e:
-        raise HTTPException(403, str(e))
+        raise _koodattu(403, e)
     except MAVirhe as e:
         raise _virhe(e)
     uusi = tila.tk.lisaa_suosikkiartisti(profiili.id, pyynto.nimi, pyynto.uri, tidal=pyynto.tidal)
@@ -585,11 +597,13 @@ NIMEN_PITUUS = 40
 
 
 def _nimi(arvo: str, mika: str) -> str:
+    kohde = "profile" if mika == "Profiili" else "startpoint"
     nimi = " ".join((arvo or "").split())
     if not nimi:
-        raise HTTPException(400, f"{mika}: nimi puuttuu.")
+        raise virhe(400, f"{kohde}_name_missing", f"{mika}: nimi puuttuu.")
     if len(nimi) > NIMEN_PITUUS:
-        raise HTTPException(400, f"{mika}: nimi on liian pitkä (enintään {NIMEN_PITUUS} merkkiä).")
+        raise virhe(400, f"{kohde}_name_too_long", f"{mika}: nimi on liian pitkä (enintään {NIMEN_PITUUS} merkkiä).",
+                    max=NIMEN_PITUUS)
     return nimi
 
 
@@ -647,7 +661,7 @@ async def valitse_soitin(pyynto: Soitinvalinta):
     except MAVirhe as e:
         raise _virhe(e)
     if pyynto.nimi not in nimet:
-        raise HTTPException(400, f"Soitinta '{pyynto.nimi}' ei ole Music Assistantissa.")
+        raise virhe(400, "player_not_found", f"Soitinta '{pyynto.nimi}' ei ole Music Assistantissa.", nimi=pyynto.nimi)
     tila.tk.aseta_tila("soitin", pyynto.nimi)
     tila.dj.vaihda_soitin(pyynto.nimi)
     return {"soitin": pyynto.nimi}
@@ -693,7 +707,7 @@ class ProfiilinAsetukset(BaseModel):
 async def luo_profiili(pyynto: UusiProfiili):
     nimi = _nimi(pyynto.nimi, "Profiili")
     if any(p.nimi.casefold() == nimi.casefold() for p in tila.profiilit):
-        raise HTTPException(409, f"Profiili '{nimi}' on jo olemassa.")
+        raise virhe(409, "profile_exists", f"Profiili '{nimi}' on jo olemassa.", nimi=nimi)
     # Tunniste näkyy esiasetusosoitteissa, eikä se muutu, vaikka profiili nimettäisiin uudelleen.
     pohja = osoiteavain(nimi) or "profiili"
     kaytetyt = {p.id for p in tila.profiilit}
@@ -709,7 +723,7 @@ async def muokkaa_profiilia(profiili_id: str, pyynto: ProfiilinAsetukset):
     _profiili(profiili_id)
     nimi = _nimi(pyynto.nimi, "Profiili")
     if any(p.nimi.casefold() == nimi.casefold() and p.id != profiili_id for p in tila.profiilit):
-        raise HTTPException(409, f"Profiili '{nimi}' on jo olemassa.")
+        raise virhe(409, "profile_exists", f"Profiili '{nimi}' on jo olemassa.", nimi=nimi)
     tila.tk.paivita_profiili(profiili_id, nimi, " ".join(pyynto.kuvaus.split()),
                              pyynto.allow_provider_favorites, pyynto.discovery,
                              pyynto.discovery_source_playlist.strip() or None)
@@ -742,9 +756,9 @@ def _tarkista_lahtopiste(profiili: profiilit_mod.Profiili, pyynto: LahtopistePyy
                          lahtopiste_id: int | None) -> tuple[str, list[profiilit_mod.Siemen]]:
     nimi = _nimi(pyynto.nimi, "Lähtöpiste")
     if nimi.casefold() in (YLLATA.casefold(), TYKATYT.casefold()):
-        raise HTTPException(400, f"'{nimi}' on automaattinen lähtöpiste. Valitse toinen nimi.")
+        raise virhe(400, "startpoint_reserved", f"'{nimi}' on automaattinen lähtöpiste. Valitse toinen nimi.", nimi=nimi)
     if any(l.nimi.casefold() == nimi.casefold() and l.id != lahtopiste_id for l in profiili.lahtopisteet):
-        raise HTTPException(409, f"Lähtöpiste '{nimi}' on jo olemassa.")
+        raise virhe(409, "startpoint_exists", f"Lähtöpiste '{nimi}' on jo olemassa.", nimi=nimi)
     siemenet = list(dict.fromkeys(profiilit_mod.Siemen(s.tyyppi, s.nimi.strip(), s.uri.strip())
                                   for s in pyynto.siemenet))
     return nimi, siemenet
@@ -767,7 +781,7 @@ async def muokkaa_lahtopistetta(profiili_id: str, lahtopiste_id: int, pyynto: La
     try:
         tila.tk.tallenna_lahtopiste(profiili_id, nimi, siemenet, lahtopiste_id)
     except LookupError:
-        raise HTTPException(404, "Tuntematon lähtöpiste.")
+        raise virhe(404, "unknown_startpoint", "Tuntematon lähtöpiste.", nimi="")
     _paivita_profiilit()
     log.info("[%s] lähtöpiste tallennettu: %s (%d siementä)", profiili_id, nimi, len(siemenet))
     return {"id": lahtopiste_id, "nimi": nimi}
@@ -777,7 +791,7 @@ async def muokkaa_lahtopistetta(profiili_id: str, lahtopiste_id: int, pyynto: La
 async def poista_lahtopiste(profiili_id: str, lahtopiste_id: int):
     _profiili(profiili_id)
     if not tila.tk.poista_lahtopiste(profiili_id, lahtopiste_id):
-        raise HTTPException(404, "Tuntematon lähtöpiste.")
+        raise virhe(404, "unknown_startpoint", "Tuntematon lähtöpiste.", nimi="")
     _paivita_profiilit()
     log.info("[%s] lähtöpiste poistettu: %s", profiili_id, lahtopiste_id)
     return {"poistettu": lahtopiste_id}

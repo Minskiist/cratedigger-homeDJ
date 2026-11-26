@@ -10,14 +10,19 @@
 
 **Pick who is listening and where to start. Cratedigger keeps the music going.**
 
+<p align="center">
+  <img src="docs/screenshots/en-who-is-listening.png" width="200" alt="Who's listening?">
+  <img src="docs/screenshots/en-starting-points.png" width="200" alt="Starting points">
+  <img src="docs/screenshots/en-now-playing.png" width="200" alt="Now playing">
+  <img src="docs/screenshots/en-ask-the-dj.png" width="200" alt="Ask the DJ">
+</p>
+
 Cratedigger is a Home Assistant app for households where people have very different music taste.
 Each person gets a profile with their own starting points (a few seed artists or playlists).
 Tap one, and Music Assistant plays endless radio from there. Like 👍 or block 💩 songs as they
 play, and the DJ remembers it for that profile only, so nobody messes up anyone else's taste.
 
 Finnish: [README.fi.md](README.fi.md)
-
-<!-- Screenshots: add phone screenshots to docs/ and link them here -->
 
 ## Features
 
@@ -30,7 +35,8 @@ Finnish: [README.fi.md](README.fi.md)
 - **Blocked words**: keep e.g. Christmas songs out of the queue all year
 - **Presets**: start a starting point from a URL, for example a WiiM remote button
 - **Home Assistant sidebar** with HA login; optional direct port for a phone home screen shortcut
-- **English and Finnish** user interface
+- **English and Finnish** user interface: follows the browser language automatically (Finnish
+  browsers get Finnish, everyone else English), or pick a language per device in the settings
 - **Safe by design**: an allow-list of Music Assistant commands; the app never edits your
   playlists or removes favourites
 

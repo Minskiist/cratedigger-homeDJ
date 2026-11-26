@@ -1,5 +1,18 @@
 # Muutokset
 
+## 3.3.0 – Käyttöliittymän kielet
+
+- Käyttöliittymä englanniksi ja suomeksi. Kaikki tekstit ovat käännöstiedostoissa
+  `static/i18n/en.json` ja `fi.json`. Englanti on ensisijainen ja varakieli.
+- Uusi asetusryhmä "Kieli / Language": Automaattinen (oletus, seuraa selaimen kieltä: fi* → suomi,
+  muuten englanti), English tai Suomi. Valinta tallennetaan selaimeen, joten jokainen laite voi
+  käyttää omaa kieltään.
+- Taustapalvelun virheet palautetaan koodeina (`koodi`, `viesti`, `arvot`), ja käyttöliittymä kääntää
+  ne. Toiveen `syy` on koodi (`muu`, `ei_toistoa`, `ei_saatavilla`, `ei_dj`). Lokit ovat edelleen
+  suomeksi.
+- Esiasetusosoitteet, tietokanta sekä automaattisten lähtöpisteiden tunnisteet ("Yllätä minut",
+  "Tykätyt") ennallaan. Ne näytetään käännettyinä. Profiilien ja lähtöpisteiden nimiä ei käännetä.
+
 ## 3.2.1
 
 - Korjaus: sivu ja sen tiedostot eivät jää selaimen välimuistiin päivityksen jälkeen. Sivu

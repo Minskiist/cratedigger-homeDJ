@@ -15,12 +15,22 @@ Finnish version: [DOCS.fi.md](DOCS.fi.md).
 
 The requested song plays after the current one, and then either
 
-- **…more like this from here**: the queue continues as radio based on your request, or
+- **…more like this from here on**: the queue continues as radio based on your request, or
 - **…back to the current channel**: the current queue continues after your request.
 
 If nothing is playing through the DJ (the player is silent or in other use), the request starts
 right away as radio, and the app tells you so. Cratedigger turns repeat and shuffle off for its own
 queue when it starts a starting point or a request, so no song gets stuck on repeat.
+
+## Language
+
+The user interface is in English and Finnish. By default (**Automatic**) it follows the browser
+language: a Finnish browser gets Finnish, everything else English. To choose a language yourself,
+open **Settings → Kieli / Language** and pick **English** or **Suomi**. The choice is stored in
+the browser, so every phone or tablet can use its own language. Profile and starting point names
+are your own and are not translated.
+
+[Screenshot: language setting](https://github.com/Minskiist/cratedigger-homeDJ/blob/main/docs/screenshots/en-settings.png)
 
 ## Direct port (optional)
 

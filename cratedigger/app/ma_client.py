@@ -56,7 +56,21 @@ ODOTUSAJAT = {
 }
 
 
-class MAVirhe(RuntimeError):
+class KoodattuVirhe(Exception):
+    """Virhe, jonka käyttöliittymä kääntää (3.3.0): koodi + arvot. Viesti on suomenkielinen
+    varateksti lokia ja vanhoja asiakkaita varten."""
+    oletuskoodi: str | None = None
+
+    def __init__(self, viesti: str = "", koodi: str | None = None, **arvot):
+        super().__init__(viesti)
+        self.koodi = koodi or self.oletuskoodi
+        self.arvot = arvot
+
+    def detail(self) -> dict:
+        return {"koodi": self.koodi, "viesti": str(self), "arvot": self.arvot}
+
+
+class MAVirhe(KoodattuVirhe, RuntimeError):
     pass
 
 
@@ -81,18 +95,21 @@ class MAClient:
         if komento in PROFIILIRAJATUT_KOMENNOT:
             if not profiili or not self.suosikkioikeus(profiili):
                 log.warning("Hylätty: %s profiilille %r (allow_provider_favorites pois päältä)", komento, profiili)
-                raise MAVirhe(f"Komento '{komento}' ei ole sallittu tälle profiilille.")
+                raise MAVirhe(f"Komento '{komento}' ei ole sallittu tälle profiilille.", "command_not_allowed",
+                              komento=komento)
         elif komento not in SALLITUT_KOMENNOT:
-            raise MAVirhe(f"Komento '{komento}' ei ole sallittujen listalla.")
+            raise MAVirhe(f"Komento '{komento}' ei ole sallittujen listalla.", "command_not_allowed", komento=komento)
         try:
             vastaus = await self._http.post("/api", json={"command": komento, "args": args},
                                             timeout=aikaraja or ODOTUSAJAT.get(komento, 30))
         except httpx.TimeoutException as e:
-            raise MAVirhe(f"Music Assistant ei vastannut ajoissa komentoon {komento}") from e
+            raise MAVirhe(f"Music Assistant ei vastannut ajoissa komentoon {komento}", "ma_timeout",
+                          komento=komento) from e
         except httpx.HTTPError as e:
-            raise MAVirhe(f"Music Assistant ei vastaa: {e}") from e
+            raise MAVirhe(f"Music Assistant ei vastaa: {e}", "ma_unreachable", virhe=str(e)) from e
         if vastaus.status_code != 200:
-            raise MAVirhe(f"{komento} epäonnistui ({vastaus.status_code}): {vastaus.text[:300]}")
+            raise MAVirhe(f"{komento} epäonnistui ({vastaus.status_code}): {vastaus.text[:300]}", "ma_command_failed",
+                          komento=komento, status=vastaus.status_code)
         return vastaus.json() if vastaus.content else None
 
     async def hae_kuva(self, polku: str, provider: str, koko: int = 500) -> tuple[bytes, str]:

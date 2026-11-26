@@ -17,19 +17,80 @@ let aaniSaadetaan = false;
 
 // ---------- apurit ----------
 
-async function api(polku, valinnat = {}) {
-  const vastaus = await fetch(polku, { headers: { "Content-Type": "application/json" }, ...valinnat });
-  if (!vastaus.ok) {
-    let viesti = `Virhe ${vastaus.status}`;
-    try {
-      viesti = virheteksti((await vastaus.json()).detail) || viesti;
-    } catch (_) {}
-    throw new Error(viesti);
-  }
-  return vastaus.json();
+// ---- i18n alku (3.3.0) ----
+// Käännökset: static/i18n/<kieli>.json. Englanti on ensisijainen ja varakieli.
+// Paikkamerkit: {nimi}; suomessa {nimi:n} / {nimi:lta} / {nimi:lle} taivuttaa nimen (taivuta()).
+// Monikko: arvona {"one": "...", "other": "..."} ja t(avain, {count}).
+const KIELET = ["en", "fi"];
+const KIELIASETUS = "cratedigger.kieli"; // localStorage: "auto" | "en" | "fi" (laitekohtainen)
+let kieli = "en";
+let kaannokset = {};
+let varakaannokset = {};
+
+// Suomen taivutus profiilin nimelle: "Annalta", "Samilta", "Yhdessä-profiililta"
+function taivuta(nimi, paate) {
+  if (!nimi) return "";
+  if (nimi === "Yhdessä") return `Yhdessä-profiili${paate}`;
+  return /[aeiouyäö]$/i.test(nimi) ? `${nimi}${paate}` : `${nimi}i${paate}`;
 }
 
-// FastAPI:n virhe luettavaksi: detail on tekstiä tai (422) lista {loc, msg} -olioita.
+function t(avain, arvot = {}) {
+  let s = kaannokset[avain] ?? varakaannokset[avain];
+  if (s && typeof s === "object") s = arvot.count === 1 ? s.one : s.other;
+  if (typeof s !== "string") return avain;
+  return s.replace(/\{(\w+)(?::(\w+))?\}/g, (_, k, paate) => {
+    const v = arvot[k];
+    if (v === undefined || v === null) return "";
+    return paate ? taivuta(String(v), paate) : String(v);
+  });
+}
+
+function kieliasetus() {
+  try {
+    return localStorage.getItem(KIELIASETUS) || "auto";
+  } catch (_) {
+    return "auto";
+  }
+}
+
+// Automaattinen: selaimen kieli (fi* → suomi, muuten englanti).
+function selaimenKieli() {
+  const l = (navigator.languages && navigator.languages[0]) || navigator.language || "";
+  return l.toLowerCase().startsWith("fi") ? "fi" : "en";
+}
+
+function valittuKieli() {
+  const a = kieliasetus();
+  return KIELET.includes(a) ? a : selaimenKieli();
+}
+
+async function haeKaannokset(k) {
+  const v = document.documentElement.dataset.versio || "";
+  const r = await fetch(`static/i18n/${k}.json?v=${encodeURIComponent(v)}`);
+  if (!r.ok) throw new Error(`i18n ${k}: ${r.status}`);
+  return r.json();
+}
+
+async function lataaKieli() {
+  kieli = valittuKieli();
+  try {
+    varakaannokset = await haeKaannokset("en");
+    kaannokset = kieli === "en" ? varakaannokset : await haeKaannokset(kieli);
+  } catch (e) {
+    console.error(e); // HTML:n englanninkieliset oletustekstit jäävät näkyviin
+  }
+  document.documentElement.lang = kieli;
+  kaannaSivu();
+}
+
+// Kiinteät tekstit: data-i18n (teksti), data-i18n-aria (aria-label), data-i18n-placeholder.
+function kaannaSivu(juuri = document) {
+  juuri.querySelectorAll("[data-i18n]").forEach((e) => (e.textContent = t(e.dataset.i18n)));
+  juuri.querySelectorAll("[data-i18n-aria]").forEach((e) => e.setAttribute("aria-label", t(e.dataset.i18nAria)));
+  juuri.querySelectorAll("[data-i18n-placeholder]").forEach((e) => (e.placeholder = t(e.dataset.i18nPlaceholder)));
+}
+
+// FastAPI:n virhe luettavaksi: detail on tekstiä, {koodi, viesti, arvot} (3.3.0) tai (422) lista {loc, msg}.
 function virheteksti(d) {
   if (typeof d === "string") return d;
   if (Array.isArray(d)) {
@@ -39,11 +100,30 @@ function virheteksti(d) {
       const msg = v?.msg || JSON.stringify(v);
       return kentta ? `${kentta}: ${msg}` : msg;
     });
-    return osat.length ? `Virheellinen pyyntö (${osat.join("; ")})` : "";
+    return osat.length ? t("error.invalidRequest", { details: osat.join("; ") }) : "";
   }
-  if (d && typeof d === "object") return d.msg || JSON.stringify(d);
+  if (d && typeof d === "object") {
+    const avain = d.koodi ? `error.${d.koodi}` : "";
+    if (avain && (avain in kaannokset || avain in varakaannokset)) return t(avain, d.arvot || {});
+    return d.viesti || d.msg || JSON.stringify(d);
+  }
   return "";
 }
+// ---- i18n loppu ----
+
+
+async function api(polku, valinnat = {}) {
+  const vastaus = await fetch(polku, { headers: { "Content-Type": "application/json" }, ...valinnat });
+  if (!vastaus.ok) {
+    let viesti = t("error.status", { status: vastaus.status });
+    try {
+      viesti = virheteksti((await vastaus.json()).detail) || viesti;
+    } catch (_) {}
+    throw new Error(viesti);
+  }
+  return vastaus.json();
+}
+
 const post = (polku, data) => api(polku, { method: "POST", body: JSON.stringify(data ?? {}) });
 const put = (polku, data) => api(polku, { method: "PUT", body: JSON.stringify(data ?? {}) });
 const poista = (polku) => api(polku, { method: "DELETE" });
@@ -110,17 +190,10 @@ function ilmoita(teksti, virhe = false, kesto = 4500, toimintonappi = null) {
   ilmoitusajastin = setTimeout(() => (ruutu.hidden = true), kesto);
 }
 
-// Suomen taivutus profiilin nimelle: "Annalta", "Samilta", "Yhdessä-profiililta"
-function taivuta(nimi, paate) {
-  if (!nimi) return "";
-  if (nimi === "Yhdessä") return `Yhdessä-profiili${paate}`;
-  return /[aeiouyäö]$/i.test(nimi) ? `${nimi}${paate}` : `${nimi}i${paate}`;
-}
-
 // Poisto vahvistetaan: ensimmäinen painallus näyttää kysymyksen ja Poista/Peru-napit.
 function poistolinkki(kehys, teksti, kysymys, toiminto) {
   kehys.replaceChildren(nappi(teksti, "poistolinkki", () => {
-    const vahvista = nappi("Poista", "poistonappi", async () => {
+    const vahvista = nappi(t("action.delete"), "poistonappi", async () => {
       vahvista.disabled = true;
       try {
         await toiminto();
@@ -129,7 +202,7 @@ function poistolinkki(kehys, teksti, kysymys, toiminto) {
         poistolinkki(kehys, teksti, kysymys, toiminto);
       }
     });
-    const peru = nappi("Peru", "perunappi", () => poistolinkki(kehys, teksti, kysymys, toiminto));
+    const peru = nappi(t("action.cancel"), "perunappi", () => poistolinkki(kehys, teksti, kysymys, toiminto));
     const napit = el("div", "poistonapit");
     napit.append(vahvista, peru);
     kehys.replaceChildren(el("p", "poistokysymys", kysymys), napit);
@@ -141,9 +214,9 @@ function rivi({ nimi, lisa, arvo, alku, toiminto, nuoli = true, luokka = "" }) {
   const r = nappi([], `rivi ${luokka}`, toiminto);
   if (alku) r.append(alku);
   if (lisa) {
-    const t = el("span", "rivi-tekstit");
-    t.append(el("span", "rivi-nimi", nimi), el("span", "rivi-lisa", lisa));
-    r.append(t);
+    const tekstit = el("span", "rivi-tekstit");
+    tekstit.append(el("span", "rivi-nimi", nimi), el("span", "rivi-lisa", lisa));
+    r.append(tekstit);
   } else {
     r.append(el("span", "rivi-nimi", nimi));
   }
@@ -158,6 +231,21 @@ function rivi({ nimi, lisa, arvo, alku, toiminto, nuoli = true, luokka = "" }) {
 function lisaysrivi(teksti, toiminto) {
   const r = nappi([ikoni("plus", 22), el("span", "rivi-nimi", teksti)], "rivi rivi-lisays", toiminto);
   return r;
+}
+
+// Automaattisten lähtöpisteiden nimet ovat taustapalvelun tunnisteita (esiasetusosoitteet,
+// tietokanta), joten ne pysyvät suomeksi; käyttöliittymä näyttää ne käännettyinä.
+const YLLATA_NIMI = "Yllätä minut";
+const TYKATYT_NIMI = "Tykätyt";
+const TOIVE_ETULIITE = "Toive: ";
+
+function lahtopisteNimi(nimi) {
+  if (nimi === YLLATA_NIMI) return t("startpoint.surprise");
+  if (nimi === TYKATYT_NIMI) return t("startpoint.liked");
+  if (typeof nimi === "string" && nimi.startsWith(TOIVE_ETULIITE)) {
+    return t("startpoint.wish", { song: nimi.slice(TOIVE_ETULIITE.length) });
+  }
+  return nimi;
 }
 
 // ---------- näkymät ----------
@@ -181,10 +269,10 @@ function piirraProfiilit() {
   const kehys = $("profiilit");
   kehys.replaceChildren();
   for (const p of profiilit) {
-    const t = el("span", "profiili-tekstit");
-    t.append(el("span", "profiili-nimi", p.nimi));
-    if (p.kuvaus) t.append(el("span", "profiili-kuvaus", p.kuvaus));
-    kehys.append(nappi([pallo(p), t, ikoni("eteen", 20)], "profiili", () => valitseProfiili(p)));
+    const tekstit = el("span", "profiili-tekstit");
+    tekstit.append(el("span", "profiili-nimi", p.nimi));
+    if (p.kuvaus) tekstit.append(el("span", "profiili-kuvaus", p.kuvaus));
+    kehys.append(nappi([pallo(p), tekstit, ikoni("eteen", 20)], "profiili", () => valitseProfiili(p)));
   }
 }
 
@@ -218,19 +306,20 @@ function piirraLahtopisteet(p) {
   for (const l of jarjestys) {
     const luokka = l.yllatys ? "yllatys" : l.tykatyt ? "tykatyt" : "";
     const tekstit = el("span", "tiili-tekstit");
-    const lisa = l.yllatys ? "Uutta lähellä makuasi"
-      : l.tykatyt ? (l.kaytettavissa ? "Tykkäämäsi kappaleet" : "Tykkää ensin kappaleista")
-      : l.satunnainen ? "Jokin muista lähtöpisteistä"
-      : l.siemenet || "Ei vielä siemeniä";
-    tekstit.append(el("span", "tiili-nimi", l.nimi), el("span", "tiili-lisa", lisa));
+    const lisa = l.yllatys ? t("tile.surpriseHint")
+      : l.tykatyt ? t(l.kaytettavissa ? "tile.likedHint" : "tile.likedEmpty")
+      : l.satunnainen ? t("tile.randomHint")
+      : l.siemenet || t("tile.noSeeds");
+    const nimi = l.yllatys ? t("startpoint.surprise") : l.tykatyt ? t("startpoint.liked") : l.nimi;
+    tekstit.append(el("span", "tiili-nimi", nimi), el("span", "tiili-lisa", lisa));
     const sisalto = [];
     if (l.yllatys) sisalto.push(ikoni("kipina", 22));
     if (l.tykatyt) sisalto.push(ikoni("sydan", 22));
     sisalto.push(tekstit);
-    const t = nappi(sisalto, `tiili ${luokka}`);
-    t.disabled = !l.kaytettavissa || kaynnistysKesken;
-    t.addEventListener("click", () => kaynnista(l.nimi, t));
-    kehys.append(t);
+    const tiili = nappi(sisalto, `tiili ${luokka}`);
+    tiili.disabled = !l.kaytettavissa || kaynnistysKesken;
+    tiili.addEventListener("click", () => kaynnista(l.nimi, tiili));
+    kehys.append(tiili);
   }
 }
 
@@ -270,17 +359,17 @@ async function kaynnista(lahtopiste, tiili) {
   const yllatys = profiili.lahtopisteet.find((l) => l.nimi === lahtopiste)?.yllatys;
   document.querySelectorAll(".tiili").forEach((b) => (b.disabled = true));
   tiili.classList.add("kaynnistyy");
-  if (yllatys) ilmoita("Kootaan yllätystä, tämä kestää noin puoli minuuttia…", false, 120000);
+  if (yllatys) ilmoita(t("start.surpriseWait"), false, 120000);
   try {
     const tulos = await post("api/kaynnista", { profiili: profiili.id, lahtopiste });
     if (yllatys) $("ilmoitus").hidden = true;
-    $("nyt-lahde").textContent = `${tulos.profiili} · ${tulos.lahtopiste}`;
+    $("nyt-lahde").textContent = `${tulos.profiili} · ${lahtopisteNimi(tulos.lahtopiste)}`;
     nayta("nyt");
     if (tulos.puuttuvat.length) {
-      ilmoita(`Ei löytynyt: ${tulos.puuttuvat.map((s) => s.split(": ")[1]).join(", ")}`, false, 7000);
+      ilmoita(t("start.notFound", { list: tulos.puuttuvat.map((s) => s.split(": ")[1]).join(", ") }), false, 7000);
     }
   } catch (e) {
-    ilmoita(`Käynnistys epäonnistui: ${e.message}`, true, 7000);
+    ilmoita(t("start.failed", { error: e.message }), true, 7000);
   } finally {
     kaynnistysKesken = false;
     tiili.classList.remove("kaynnistyy");
@@ -304,29 +393,29 @@ async function tarkistaSoiko() {
   }
 }
 
-function piirraMini(t) {
-  viimeisinTila = t;
+function piirraMini(tila) {
+  viimeisinTila = tila;
   const mini = $("minisoitin");
-  const dj = t.kaytto === "dj" && t.kappale;
-  const muu = t.kaytto === "muu";
+  const dj = tila.kaytto === "dj" && tila.kappale;
+  const muu = tila.kaytto === "muu";
   mini.hidden = !(dj || muu);
   if (mini.hidden) return;
   mini.classList.toggle("muussa-kaytossa", muu);
-  $("minisoitin-otsake").textContent = muu ? "Soitin muussa käytössä"
-    : t.profiili ? `Nyt soi · ${t.profiili}` : "Nyt soi";
+  $("minisoitin-otsake").textContent = muu ? t("mini.otherUse")
+    : tila.profiili ? t("mini.nowPlayingBy", { profile: tila.profiili }) : t("mini.nowPlaying");
   $("minisoitin-kappale").textContent =
-    t.kappale ? `${t.kappale}${t.artisti ? " – " + t.artisti : ""}` : (t.lahde_nimi || "");
+    tila.kappale ? `${tila.kappale}${tila.artisti ? " – " + tila.artisti : ""}` : (tila.lahde_nimi || "");
   const kansi = $("minisoitin-kansi");
-  if (t.kansikuva) {
-    if (kansi.getAttribute("src") !== t.kansikuva) kansi.src = t.kansikuva;
+  if (tila.kansikuva) {
+    if (kansi.getAttribute("src") !== tila.kansikuva) kansi.src = tila.kansikuva;
     kansi.hidden = false;
   } else {
     kansi.hidden = true;
   }
   const n = $("minisoitin-nappi");
   n.hidden = !dj;
-  const soi = t.tila === "playing";
-  n.setAttribute("aria-label", soi ? "Tauko" : "Jatka");
+  const soi = tila.tila === "playing";
+  n.setAttribute("aria-label", t(soi ? "control.pause" : "control.resume"));
   n.replaceChildren(ikoni(soi ? "tauko" : "soita", 22));
 }
 
@@ -339,39 +428,41 @@ function asetaAanipalkki(taso) {
 
 // Soittimen käyttötila taustapalvelulta (api/nyt, kenttä "kaytto"):
 // "dj" = DJ:n jono soi, "muu" = soitin muussa käytössä, "ei_toistoa", "ei_saatavilla"
-function piirraNyt(t) {
-  viimeisinTila = t;
-  const dj = t.kaytto === "dj";
-  const muu = t.kaytto === "muu";
-  const soi = t.tila === "playing";
+function piirraNyt(tila) {
+  viimeisinTila = tila;
+  const dj = tila.kaytto === "dj";
+  const muu = tila.kaytto === "muu";
+  const soi = tila.tila === "playing";
 
   $("muu-kaytto").hidden = !muu;
   if (muu) {
-    $("muu-kaytto-lahde").textContent = t.lahde_nimi
-      ? `Lähde: ${t.lahde_nimi}`
-      : "Esimerkiksi Tidal-sovelluksesta lähetetty musiikki. DJ ei ohjaa sitä.";
+    $("muu-kaytto-lahde").textContent = tila.lahde_nimi
+      ? t("now.source", { source: tila.lahde_nimi })
+      : t("now.otherUseHint");
   }
   // Ohjaimet, 👍 ja 💩 vain DJ:n omalle jonolle, ettei toisen kuuntelua katkaista.
   document.querySelector("#nyt .ohjaimet").hidden = !dj;
   document.querySelector("#nyt .edistyminen").hidden = !dj;
   if (!arvioLahetys) {
-    $("tykkaa").classList.toggle("valittu", !!t.tykatty);
-    $("tykkaa").setAttribute("aria-pressed", String(!!t.tykatty));
+    $("tykkaa").classList.toggle("valittu", !!tila.tykatty);
+    $("tykkaa").setAttribute("aria-pressed", String(!!tila.tykatty));
   }
   // "Tidal-suosikkeihin" vain profiileille, joilla allow_provider_favorites, ja vain ennen tykkäystä.
-  const lupa = profiilit.find((p) => p.id === t.profiili_id)?.tidal_suosikit;
+  const lupa = profiilit.find((p) => p.id === tila.profiili_id)?.tidal_suosikit;
   const chip = $("tidal-valinta");
-  chip.hidden = !(dj && lupa && !t.tykatty);
+  chip.hidden = !(dj && lupa && !tila.tykatty);
   if (chip.hidden) chip.setAttribute("aria-pressed", "false");
 
-  const tyhjaTeksti = { muu: "Kappaletta ei tiedetä", ei_saatavilla: "Soitin ei vastaa" }[t.kaytto] || "Ei toistoa";
-  $("kappale").textContent = t.kappale || tyhjaTeksti;
-  $("artisti").textContent = [t.artisti, t.albumi].filter(Boolean).join(" · ");
-  $("nyt-lahde").textContent = dj && t.profiili && t.lahtopiste ? `${t.profiili} · ${t.lahtopiste}` : "";
+  const tyhjaTeksti = t({ muu: "now.unknownTrack", ei_saatavilla: "now.playerNotResponding" }[tila.kaytto]
+                      || "now.nothingPlaying");
+  $("kappale").textContent = tila.kappale || tyhjaTeksti;
+  $("artisti").textContent = [tila.artisti, tila.albumi].filter(Boolean).join(" · ");
+  $("nyt-lahde").textContent = dj && tila.profiili && tila.lahtopiste
+    ? `${tila.profiili} · ${lahtopisteNimi(tila.lahtopiste)}` : "";
 
   const kansi = $("kansi");
-  if (t.kansikuva) {
-    if (kansi.getAttribute("src") !== t.kansikuva) kansi.src = t.kansikuva;
+  if (tila.kansikuva) {
+    if (kansi.getAttribute("src") !== tila.kansikuva) kansi.src = tila.kansikuva;
     kansi.hidden = false;
     $("kansi-tyhja").hidden = true;
   } else {
@@ -383,21 +474,21 @@ function piirraNyt(t) {
 
   $("ikoni-tauko").hidden = !soi;
   $("ikoni-soita").hidden = soi;
-  $("tauko-jatka").setAttribute("aria-label", soi ? "Tauko" : "Jatka");
+  $("tauko-jatka").setAttribute("aria-label", t(soi ? "control.pause" : "control.resume"));
 
-  const osuus = t.kesto ? Math.min(100, (100 * (t.kulunut || 0)) / t.kesto) : 0;
+  const osuus = tila.kesto ? Math.min(100, (100 * (tila.kulunut || 0)) / tila.kesto) : 0;
   $("edistyminen-palkki").style.width = `${osuus}%`;
-  $("aika-kulunut").textContent = aika(t.kulunut);
-  $("aika-kesto").textContent = aika(t.kesto);
+  $("aika-kulunut").textContent = aika(tila.kulunut);
+  $("aika-kesto").textContent = aika(tila.kesto);
 
-  if (!aaniSaadetaan && typeof t.aanenvoimakkuus === "number") asetaAanipalkki(t.aanenvoimakkuus);
+  if (!aaniSaadetaan && typeof tila.aanenvoimakkuus === "number") asetaAanipalkki(tila.aanenvoimakkuus);
 }
 
 async function paivitaNyt() {
   try {
     piirraNyt(await api("api/nyt"));
   } catch (e) {
-    $("kappale").textContent = "Yhteys katkesi";
+    $("kappale").textContent = t("now.connectionLost");
     $("artisti").textContent = e.message;
   }
 }
@@ -440,7 +531,6 @@ function lahetaAani(taso, viive = 250) {
 // ---------- 👍 ja 💩 ----------
 
 let arvioLahetys = false;
-const TIDAL_PYSYY = "Poistettu DJ:n tykätyistä. Tidal-suosikki pysyy, poista se tarvittaessa Tidal-sovelluksesta.";
 
 // Kenen tykkäys: profiili, jonka alla nykyinen musiikki käynnistettiin.
 function arvioProfiili() {
@@ -450,7 +540,7 @@ function arvioProfiili() {
 async function tykkaa() {
   const profiili = arvioProfiili();
   if (!profiili) {
-    ilmoita("Käynnistä musiikki ensin jostain profiilista, niin tiedän, kenen tykkäys on.", true);
+    ilmoita(t("like.startFirst"), true);
     return;
   }
   const b = $("tykkaa");
@@ -466,12 +556,11 @@ async function tykkaa() {
     b.setAttribute("aria-pressed", String(tulos.tykatty));
     chip.setAttribute("aria-pressed", "false");
     if (tulos.tykatty) {
-      ilmoita(tulos.tidal ? `👍 Tykätty ja lisätty Tidal-suosikkeihin: ${tulos.kappale}`
-                          : `👍 Tykätty: ${tulos.kappale}`, false, 3000);
+      ilmoita(t(tulos.tidal ? "like.likedTidal" : "like.liked", { song: tulos.kappale }), false, 3000);
     } else if (tulos.tidal_pysyy) {
-      ilmoita(TIDAL_PYSYY, false, 8000);
+      ilmoita(t("like.tidalStays"), false, 8000);
     } else {
-      ilmoita(`Tykkäys peruttu: ${tulos.kappale}`, false, 2500);
+      ilmoita(t("like.undone", { song: tulos.kappale }), false, 2500);
     }
   } catch (e) {
     b.classList.toggle("valittu", !uusi);
@@ -485,7 +574,7 @@ async function tykkaa() {
 async function enTykkaa() {
   const profiili = arvioProfiili();
   if (!profiili) {
-    ilmoita("Käynnistä musiikki ensin jostain profiilista, niin tiedän, kenen esto on.", true);
+    ilmoita(t("dislike.startFirst"), true);
     return;
   }
   const b = $("en-tykkaa");
@@ -493,12 +582,12 @@ async function enTykkaa() {
   try {
     const tulos = await post("api/en-tykkaa", { profiili, uri: viimeisinTila?.uri });
     if (tulos.estetty_artisti) {
-      ilmoita(`Artisti ${tulos.estetty_artisti} estetty ${taivuta(tulos.profiili_nimi, "lta")}.`, false, 10000, {
-        teksti: "Peru",
+      ilmoita(t("dislike.artistBlocked", { artist: tulos.estetty_artisti, name: tulos.profiili_nimi }), false, 10000, {
+        teksti: t("action.cancel"),
         toiminto: () => peruArtistiesto(profiili, tulos.artistiavain, tulos.estetty_artisti),
       });
     } else {
-      ilmoita(`💩 Ohitettu. ${tulos.kappale} ei soi enää ${taivuta(tulos.profiili_nimi, "lle")}.`, false, 3500);
+      ilmoita(t("dislike.skipped", { song: tulos.kappale, name: tulos.profiili_nimi }), false, 3500);
     }
     setTimeout(paivitaNyt, 800);
   } catch (e) {
@@ -511,7 +600,7 @@ async function enTykkaa() {
 async function peruArtistiesto(profiili, artistiavain, nimi) {
   try {
     await post("api/estot/artisti/peru", { profiili, artistiavain });
-    ilmoita(`Artistin ${nimi} esto peruttu.`, false, 3000);
+    ilmoita(t("dislike.artistUnblocked", { artist: nimi }), false, 3000);
   } catch (e) {
     ilmoita(e.message, true);
   }
@@ -536,23 +625,23 @@ function kansikuva(url, luokka = "tulos-kansi") {
 function lisaystulos({ kuva, nimi, lisa, lisatty, toiminto }) {
   const li = el("li", "tulos");
   const r = el("div", "tulos-rivi");
-  const t = el("span", "tulos-tekstit");
-  t.append(el("span", "tulos-nimi", nimi));
-  if (lisa) t.append(el("span", "tulos-lisa", lisa));
-  const b = nappi(lisatty ? "Lisätty" : "Lisää", "lisaysnappi");
+  const tekstit = el("span", "tulos-tekstit");
+  tekstit.append(el("span", "tulos-nimi", nimi));
+  if (lisa) tekstit.append(el("span", "tulos-lisa", lisa));
+  const b = nappi(t(lisatty ? "action.added" : "action.add"), "lisaysnappi");
   b.disabled = !!lisatty;
-  b.setAttribute("aria-label", `${lisatty ? "Lisätty" : "Lisää"}: ${nimi}`);
+  b.setAttribute("aria-label", `${t(lisatty ? "action.added" : "action.add")}: ${nimi}`);
   b.addEventListener("click", async () => {
     b.disabled = true;
     try {
       await toiminto();
-      b.textContent = "Lisätty";
+      b.textContent = t("action.added");
     } catch (e) {
       b.disabled = false;
       ilmoita(e.message, true);
     }
   });
-  r.append(kansikuva(kuva), t, b);
+  r.append(kansikuva(kuva), tekstit, b);
   li.append(r);
   return li;
 }
@@ -564,7 +653,7 @@ let suosikkiHakulaskuri = 0;
 
 function avaaSuosikki() {
   if (!valittuProfiili) return;
-  $("suosikki-profiili").textContent = `${taivuta(valittuProfiili.nimi, "n")} suosikkiartistit: DJ soittaa niitä Tykätyissä.`;
+  $("suosikki-profiili").textContent = t("fav.intro", { name: valittuProfiili.nimi });
   $("suosikki-haku").value = "";
   $("suosikki-tidal").hidden = !valittuProfiili.tidal_suosikit; // allow_provider_favorites
   $("suosikki-tidal").setAttribute("aria-pressed", "false");
@@ -588,7 +677,7 @@ async function haeArtistit() {
     suosikkiTila("");
     return;
   }
-  suosikkiTila("Haetaan…");
+  suosikkiTila(t("search.searching"));
   try {
     const { artistit } = await api(`api/haku/artistit?q=${enc(haku)}&profiili=${enc(valittuProfiili.id)}`);
     if (tunnus !== suosikkiHakulaskuri) return;
@@ -597,10 +686,10 @@ async function haeArtistit() {
       kuva: a.kansikuva, nimi: a.nimi, lisatty: a.suosikki,
       toiminto: () => lisaaSuosikki(a),
     })));
-    suosikkiTila(artistit.length ? "" : "Ei löytynyt. Kokeile toista kirjoitusasua.");
+    suosikkiTila(artistit.length ? "" : t("search.noResults"));
   } catch (e) {
     if (tunnus !== suosikkiHakulaskuri) return;
-    suosikkiTila(`Haku epäonnistui: ${e.message}`);
+    suosikkiTila(t("search.failed", { error: e.message }));
   }
 }
 
@@ -609,10 +698,10 @@ async function lisaaSuosikki(a) {
   const tidal = !chip.hidden && chip.getAttribute("aria-pressed") === "true";
   const tulos = await post("api/suosikkiartistit", { profiili: valittuProfiili.id, nimi: a.nimi, uri: a.uri, tidal });
   chip.setAttribute("aria-pressed", "false");
-  const tidalTeksti = tulos.tidal ? " ja Tidal-suosikkeihin" : "";
+  const arvot = { artist: a.nimi, name: valittuProfiili.nimi };
   ilmoita(tulos.lisatty
-    ? `${a.nimi} lisätty ${taivuta(valittuProfiili.nimi, "n")} suosikkiartisteihin${tidalTeksti}.`
-    : `${a.nimi} on jo suosikeissa${tulos.tidal ? " (lisätty nyt myös Tidal-suosikkeihin)" : ""}.`, false, 3500);
+    ? t(tulos.tidal ? "fav.addedTidal" : "fav.added", arvot)
+    : t(tulos.tidal ? "fav.alreadyTidal" : "fav.already", arvot), false, 3500);
 }
 
 // ---------- Tykkäykset ja estot (profiilin tiedot) ----------
@@ -623,8 +712,8 @@ let tiedotPaluu = "profiilimuokkaus";
 async function avaaAsetukset(profiili, paluu) {
   tiedotProfiili = profiili;
   tiedotPaluu = paluu;
-  $("asetukset-otsikko").textContent = `${taivuta(profiili.nimi, "n")} tykkäykset ja estot`;
-  $("asetukset-paluu").textContent = paluu === "profiilimuokkaus" ? profiili.nimi : "Takaisin";
+  $("asetukset-otsikko").textContent = t("data.titleFor", { name: profiili.nimi });
+  $("asetukset-paluu").textContent = paluu === "profiilimuokkaus" ? profiili.nimi : t("nav.back");
   $("asetukset-sisalto").replaceChildren();
   nayta("asetukset");
   await piirraAsetukset();
@@ -632,26 +721,26 @@ async function avaaAsetukset(profiili, paluu) {
 
 async function piirraAsetukset() {
   const profiili = tiedotProfiili.id;
-  let t;
+  let tiedot;
   try {
-    t = await api(`api/profiili/${enc(profiili)}`);
+    tiedot = await api(`api/profiili/${enc(profiili)}`);
   } catch (e) {
-    ilmoita(`Tietoja ei saatu: ${e.message}`, true);
+    ilmoita(t("data.loadFailed", { error: e.message }), true);
     return;
   }
   const osiot = [
-    { otsikko: "Suosikkiartistit", tyhja: "Ei vielä suosikkiartisteja. Lisää niitä napilla Suosikkiartisti.",
-      rivit: t.suosikkiartistit.map((r) => ({ teksti: r.nimi, avain: r.avain })),
-      nappi: "Poista", polku: "api/suosikkiartistit/poista" },
-    { otsikko: "Tykätyt kappaleet", tyhja: "Ei vielä tykkäyksiä. Paina 👍 Nyt soi -näkymässä.",
-      rivit: t.tykkaykset.map((r) => ({ teksti: r.kappale, lisa: r.artisti, avain: r.avain })),
-      nappi: "Poista", polku: "api/tykkaykset/poista" },
-    { otsikko: "Estetyt artistit", tyhja: "Ei estettyjä artisteja.",
-      rivit: t.estetyt_artistit.map((r) => ({ teksti: r.nimi, avain: r.avain })),
-      nappi: "Peru esto", polku: "api/estot/artisti/peru", kentta: "artistiavain" },
-    { otsikko: "Estetyt kappaleet", tyhja: "Ei estettyjä kappaleita.",
-      rivit: t.estetyt_kappaleet.map((r) => ({ teksti: r.kappale, lisa: r.artisti, avain: r.avain })),
-      nappi: "Peru esto", polku: "api/estot/kappale/peru" },
+    { otsikko: t("data.favArtists"), tyhja: t("data.favArtistsEmpty"),
+      rivit: tiedot.suosikkiartistit.map((r) => ({ teksti: r.nimi, avain: r.avain })),
+      nappi: t("action.delete"), polku: "api/suosikkiartistit/poista" },
+    { otsikko: t("data.likedTracks"), tyhja: t("data.likedEmpty"),
+      rivit: tiedot.tykkaykset.map((r) => ({ teksti: r.kappale, lisa: r.artisti, avain: r.avain })),
+      nappi: t("action.delete"), polku: "api/tykkaykset/poista" },
+    { otsikko: t("data.blockedArtists"), tyhja: t("data.blockedArtistsEmpty"),
+      rivit: tiedot.estetyt_artistit.map((r) => ({ teksti: r.nimi, avain: r.avain })),
+      nappi: t("data.unblock"), polku: "api/estot/artisti/peru", kentta: "artistiavain" },
+    { otsikko: t("data.blockedTracks"), tyhja: t("data.blockedTracksEmpty"),
+      rivit: tiedot.estetyt_kappaleet.map((r) => ({ teksti: r.kappale, lisa: r.artisti, avain: r.avain })),
+      nappi: t("data.unblock"), polku: "api/estot/kappale/peru" },
   ];
   const sisalto = $("asetukset-sisalto");
   sisalto.replaceChildren();
@@ -667,9 +756,7 @@ async function piirraAsetukset() {
         try {
           const tulos = await post(o.polku, { profiili, [o.kentta || "avain"]: r.avain });
           if (tulos.tidal_pysyy) {
-            ilmoita(o.polku.includes("suosikkiartistit")
-              ? "Poistettu DJ:n suosikkiartisteista. Tidal-suosikki pysyy, poista se tarvittaessa Tidal-sovelluksesta."
-              : TIDAL_PYSYY, false, 8000);
+            ilmoita(t(o.polku.includes("suosikkiartistit") ? "data.favTidalStays" : "like.tidalStays"), false, 8000);
           }
           await piirraAsetukset();
         } catch (e) {
@@ -703,7 +790,7 @@ async function avaaToive(mista) {
   piirraToiveProfiilit();
   $("toive-haku").value = "";
   $("toive-tulokset").replaceChildren();
-  naytaToiveTila(toiveProfiili ? "" : "Valitse ensin, kenen toive.");
+  naytaToiveTila(toiveProfiili ? "" : t("wish.chooseWhose"));
   nayta("toive");
   $("toive-haku").focus();
   try {
@@ -747,19 +834,19 @@ async function hae() {
     return;
   }
   if (!toiveProfiili) {
-    naytaToiveTila("Valitse ensin, kenen toive.");
+    naytaToiveTila(t("wish.chooseWhose"));
     return;
   }
-  naytaToiveTila("Haetaan…");
+  naytaToiveTila(t("search.searching"));
   try {
     const { kappaleet } = await api(`api/haku?q=${enc(haku)}&profiili=${enc(toiveProfiili)}`);
     if (tunnus !== hakulaskuri) return;
     piirraTulokset(kappaleet);
-    naytaToiveTila(kappaleet.length ? "" : "Ei löytynyt. Kokeile toista kirjoitusasua.");
+    naytaToiveTila(kappaleet.length ? "" : t("search.noResults"));
   } catch (e) {
     if (tunnus !== hakulaskuri) return;
     $("toive-tulokset").replaceChildren();
-    naytaToiveTila(`Haku epäonnistui: ${e.message}`);
+    naytaToiveTila(t("search.failed", { error: e.message }));
   }
 }
 
@@ -768,22 +855,20 @@ function piirraTulokset(kappaleet) {
   lista.replaceChildren();
   for (const k of kappaleet) {
     const li = el("li", "tulos");
-    const t = el("span", "tulos-tekstit");
-    t.append(el("span", "tulos-nimi", k.versio ? `${k.kappale} (${k.versio})` : k.kappale),
+    const tekstit = el("span", "tulos-tekstit");
+    tekstit.append(el("span", "tulos-nimi", k.versio ? `${k.kappale} (${k.versio})` : k.kappale),
              el("span", "tulos-lisa", [k.artisti, k.albumi].filter(Boolean).join(" · ")));
-    const r = nappi([kansikuva(k.kansikuva), t], "tulos-rivi");
+    const r = nappi([kansikuva(k.kansikuva), tekstit], "tulos-rivi");
     r.setAttribute("aria-expanded", "false");
 
     const valinnat = el("div", "toivevalinnat");
     valinnat.hidden = true;
     const eiSoi = viimeisinTila && viimeisinTila.kaytto !== "dj";
     valinnat.append(
-      el("span", "toivevalinnat-ohje", eiSoi
-        ? "Mikään ei soi DJ:n kautta, joten toive alkaa heti, ja sitten…"
-        : "Soi nykyisen kappaleen jälkeen, ja sitten…"),
-      nappi([ikoni("kipina", 20), "…samankaltaista tästä eteenpäin"], "toivenappi toivenappi-ensisijainen",
+      el("span", "toivevalinnat-ohje", t(eiSoi ? "wish.hintNotPlaying" : "wish.hintPlaying")),
+      nappi([ikoni("kipina", 20), t("wish.similar")], "toivenappi toivenappi-ensisijainen",
             () => toivo(k, "samankaltainen", valinnat)),
-      nappi([ikoni("paluu", 20), "…takaisin nykyiseen kanavaan"], "toivenappi",
+      nappi([ikoni("paluu", 20), t("wish.channel")], "toivenappi",
             () => toivo(k, "kanava", valinnat)),
     );
     if (eiSoi) valinnat.lastChild.hidden = true; // ei kanavaa, johon palata
@@ -812,14 +897,15 @@ async function toivo(k, tapa, valinnat) {
     nayta("nyt");
     if (tulos.tapa === "heti") {
       // Ei hiljaisia vaihtoja: kerrotaan aina, jos toive alkoi heti (bugi 21.11.).
-      ilmoita("Mikään ei soinut DJ:n kautta, joten toive alkoi heti.", false, 7000);
-    } else if (tulos.tapa === "samankaltainen") {
-      ilmoita(`Toive soi seuraavaksi: ${k.kappale}. Sen jälkeen samankaltaista.`, false, 5000);
+      // Syy tulee koodina (3.3.0): muu, ei_toistoa, ei_saatavilla tai ei_dj.
+      const syy = ["muu", "ei_toistoa", "ei_saatavilla"].includes(tulos.syy) ? tulos.syy : "ei_dj";
+      ilmoita(t(`wish.startedNow.${syy}`), false, 7000);
     } else {
-      ilmoita(`Toive soi seuraavaksi: ${k.kappale}. Sen jälkeen jatketaan nykyistä kanavaa.`, false, 5000);
+      ilmoita(t(tulos.tapa === "samankaltainen" ? "wish.nextSimilar" : "wish.nextChannel", { song: k.kappale }),
+              false, 5000);
     }
   } catch (e) {
-    ilmoita(`Toive epäonnistui: ${e.message}`, true, 7000);
+    ilmoita(t("wish.failed", { error: e.message }), true, 7000);
     valinnat.querySelectorAll("button").forEach((b) => (b.disabled = false));
   }
 }
@@ -842,10 +928,10 @@ async function piirraHallinta() {
   try {
     await haeHallinta();
   } catch (e) {
-    ilmoita(`Asetuksia ei saatu: ${e.message}`, true);
+    ilmoita(t("settings.loadFailed", { error: e.message }), true);
     return;
   }
-  $("soitin-nimi").textContent = hallinta.soitin || "Ei valittu";
+  $("soitin-nimi").textContent = hallinta.soitin || t("settings.noPlayer");
   $("soitinlista").hidden = true;
   $("soitin-rivi").setAttribute("aria-expanded", "false");
 
@@ -854,17 +940,19 @@ async function piirraHallinta() {
   for (const p of hallinta.profiilit) {
     const n = p.lahtopisteet.length;
     ryhma.append(rivi({ alku: pallo(p, "pallo-pieni"), nimi: p.nimi,
-                        arvo: `${n} lähtöpiste${n === 1 ? "" : "ttä"}`,
+                        arvo: t("settings.startpointCount", { count: n }),
                         toiminto: () => avaaProfiilimuokkaus(p.id, "hallinta") }));
   }
-  ryhma.append(lisaysrivi("Uusi profiili", uusiProfiiliRivi));
+  ryhma.append(lisaysrivi(t("settings.newProfile"), uusiProfiiliRivi));
 
   const e = hallinta.estosanat;
   const omat = e.omat.length;
   $("estosanat-arvo").textContent = e.holiday_music
-    ? `Joululaulut päällä${omat ? ` · ${omat} omaa` : ""}`
-    : omat ? `${omat} sana${omat === 1 ? "" : "a"}` : "Pois päältä";
-  $("esiasetukset-maara").textContent = hallinta.suora_portti.portti ? String(hallinta.esiasetuksia) : "Pois";
+    ? t("blocked.summaryHoliday") + (omat ? ` · ${t("blocked.summaryOwn", { count: omat })}` : "")
+    : omat ? t("blocked.words", { count: omat }) : t("state.off");
+  $("esiasetukset-maara").textContent = hallinta.suora_portti.portti ? String(hallinta.esiasetuksia)
+    : t("settings.presetsOff");
+  piirraKielivalinta();
   $("versio").textContent = hallinta.versio ? `Cratedigger ${hallinta.versio}` : "Cratedigger";
 }
 
@@ -877,9 +965,9 @@ function uusiProfiiliRivi() {
   }
   const r = el("div", "rivi uusi-profiili");
   const kentta = el("input", "kentta");
-  kentta.placeholder = "Uuden profiilin nimi";
+  kentta.placeholder = t("settings.newProfileName");
   kentta.maxLength = 40;
-  kentta.setAttribute("aria-label", "Uuden profiilin nimi");
+  kentta.setAttribute("aria-label", t("settings.newProfileName"));
   const luo = async () => {
     try {
       const p = await luoProfiili(kentta.value);
@@ -889,7 +977,7 @@ function uusiProfiiliRivi() {
     }
   };
   kentta.addEventListener("keydown", (e) => e.key === "Enter" && luo());
-  r.append(kentta, nappi("Luo", "rivi-toiminto", luo));
+  r.append(kentta, nappi(t("action.create"), "rivi-toiminto", luo));
   ryhma.insertBefore(r, ryhma.lastChild);
   kentta.focus();
 }
@@ -902,21 +990,21 @@ async function luoProfiili(nimi) {
 
 // Soitinlista teeman mukaisena listana (ei selaimen alasvetovalikkoa). Selainsoittimet suodatettu.
 async function taytaSoittimet(lista, { tallennaHeti, tilaEl } = {}) {
-  lista.replaceChildren(el("p", "ryhma-tyhja", "Haetaan soittimia…"));
+  lista.replaceChildren(el("p", "ryhma-tyhja", t("player.loading")));
   if (tilaEl) tilaEl.hidden = true;
   let soittimet, valittu;
   try {
     ({ soittimet, valittu } = await api("api/soittimet"));
   } catch (e) {
-    lista.replaceChildren(el("p", "ryhma-tyhja", "Soitinlistaa ei saatu."));
+    lista.replaceChildren(el("p", "ryhma-tyhja", t("player.listFailed")));
     if (tilaEl) {
-      tilaEl.textContent = `Music Assistant ei vastannut: ${e.message}`;
+      tilaEl.textContent = t("player.maNotResponding", { error: e.message });
       tilaEl.hidden = false;
     }
     return null;
   }
   if (!soittimet.length) {
-    lista.replaceChildren(el("p", "ryhma-tyhja", "Music Assistantissa ei ole soittimia."));
+    lista.replaceChildren(el("p", "ryhma-tyhja", t("player.none")));
     return null;
   }
   if (!soittimet.includes(valittu)) valittu = soittimet.length === 1 ? soittimet[0] : null;
@@ -943,12 +1031,12 @@ async function taytaSoittimet(lista, { tallennaHeti, tilaEl } = {}) {
 
 async function tallennaSoitin(nimi) {
   if (!nimi) {
-    ilmoita("Valitse soitin listasta.", true);
+    ilmoita(t("player.choose"), true);
     return false;
   }
   try {
     await post("api/asetukset/soitin", { nimi });
-    ilmoita(`Soitin: ${nimi}`, false, 2500);
+    ilmoita(t("player.saved", { name: nimi }), false, 2500);
     return true;
   } catch (e) {
     ilmoita(e.message, true);
@@ -973,35 +1061,27 @@ async function avaaEsiasetukset() {
   if (!hallinta) await haeHallinta();
   const { tiedossa, portti } = hallinta.suora_portti;
   if (!portti) {
-    kehys.append(el("p", "ohje", tiedossa
-      ? "Suora portti on pois päältä. Esiasetukset (esim. WiiM) ja puhelimen aloitusnäytön pikakuvake " +
-        "tarvitsevat sen. Sen voi avata Home Assistantissa: Asetukset → Sovellukset → Cratedigger → " +
-        "Verkko. Suorassa portissa ei ole kirjautumista: kuka tahansa kotiverkossa voi silloin ohjata musiikkia."
-      : "Suoran portin tilaa ei saatu selville Home Assistantilta."));
+    kehys.append(el("p", "ohje", t(tiedossa ? "presets.portOff" : "presets.portUnknown")));
     return;
   }
   let esiasetukset = [];
   try {
     ({ esiasetukset } = await api("api/esiasetukset"));
   } catch (e) {
-    kehys.append(el("p", "ohje", `Osoitteita ei saatu: ${e.message}`));
+    kehys.append(el("p", "ohje", t("presets.loadFailed", { error: e.message })));
     return;
   }
   const pohja = `http://${location.hostname}:${portti}`;
-  kehys.append(el("p", "ohje",
-    "Osoitteen avaaminen käynnistää lähtöpisteen. WiiM Home -sovelluksessa: Open Network Stream → " +
-    "Add Stream → Stream URL, ja tallenna stream esiasetukseen."));
+  kehys.append(el("p", "ohje", t("presets.howto")));
   if (!/^(\d{1,3}\.){3}\d{1,3}$|\.local$/.test(location.hostname)) {
-    kehys.append(el("p", "ohje",
-      `Huom: jos ${location.hostname} ei ole Home Assistantin osoite kotiverkossa (esim. etäyhteys), ` +
-      "vaihda sen tilalle koneen IP-osoite."));
+    kehys.append(el("p", "ohje", t("presets.hostNote", { host: location.hostname })));
   }
   // Ryhmittely profiileittain (kuvaus "Profiili · Lähtöpiste").
   const ryhmat = new Map();
   for (const e of esiasetukset) {
     const [profiili, lahtopiste] = e.kuvaus.split(" · ");
     if (!ryhmat.has(profiili)) ryhmat.set(profiili, []);
-    ryhmat.get(profiili).push({ ...e, lahtopiste });
+    ryhmat.get(profiili).push({ ...e, lahtopiste: lahtopisteNimi(lahtopiste) });
   }
   for (const [profiili, rivit] of ryhmat) {
     kehys.append(el("h2", "ryhmaotsikko", profiili));
@@ -1015,7 +1095,7 @@ async function avaaEsiasetukset() {
       kentta.setAttribute("aria-label", e.kuvaus);
       kentta.addEventListener("focus", () => kentta.select());
       const rivi2 = el("div", "esiasetus-rivi");
-      rivi2.append(kentta, nappi("Kopioi", "rivi-toiminto", () => kopioi(kentta)));
+      rivi2.append(kentta, nappi(t("action.copy"), "rivi-toiminto", () => kopioi(kentta)));
       r.append(el("span", "rivi-nimi", e.lahtopiste), rivi2);
       ryhma.append(r);
     }
@@ -1028,12 +1108,11 @@ async function kopioi(kentta) {
   kentta.select();
   try {
     await navigator.clipboard.writeText(kentta.value);
-    ilmoita("Osoite kopioitu.", false, 2000);
+    ilmoita(t("copy.done"), false, 2000);
   } catch (_) {
     // Sivupalkin kehyksessä leikepöytä voi olla estetty: vanha tapa valitulle tekstille.
     const ok = document.execCommand && document.execCommand("copy");
-    ilmoita(ok ? "Osoite kopioitu." : "Osoite on valittuna: kopioi se näppäimillä tai pitkällä painalluksella.",
-            !ok, 3500);
+    ilmoita(t(ok ? "copy.done" : "copy.manual"), !ok, 3500);
   }
 }
 
@@ -1046,9 +1125,7 @@ async function avaaEstosanat() {
   const kehys = $("estosanat-sisalto");
   kehys.replaceChildren();
   kehys.className = "ryhmat";
-  kehys.append(el("p", "ohje",
-    "Kappaleet, joiden nimessä tai albumissa on estosana, poistetaan jonosta kaikissa profiileissa. " +
-    "Itse toivotut kappaleet saavat soida."));
+  kehys.append(el("p", "ohje", t("blocked.intro")));
   const osio = (otsikko, tila, sanat, tyhja) => {
     const d = el("div");
     d.append(el("h2", "ryhmaotsikko", otsikko));
@@ -1063,13 +1140,11 @@ async function avaaEstosanat() {
     return d;
   };
   kehys.append(
-    osio("Joululaulut (Holiday music)", e.holiday_music ? "Päällä" : "Pois päältä",
-         e.holiday_music ? e.holiday_music_sanat : [], "Valmis lista suomen- ja englanninkielisistä joulusanoista."),
-    osio("Omat sanat", e.omat.length ? `${e.omat.length} sana${e.omat.length === 1 ? "" : "a"}` : "Ei omia sanoja",
-         e.omat, "Ei omia estosanoja."),
-    el("p", "ohje", hallinta.home_assistant
-      ? "Muutetaan Home Assistantissa: Asetukset → Sovellukset → Cratedigger → Asetukset."
-      : "Muutetaan .env-tiedostossa (BLOCK_HOLIDAY_MUSIC, BLOCKED_WORDS)."),
+    osio(t("blocked.holidayTitle"), t(e.holiday_music ? "state.on" : "state.off"),
+         e.holiday_music ? e.holiday_music_sanat : [], t("blocked.holidayHint")),
+    osio(t("blocked.ownTitle"), e.omat.length ? t("blocked.words", { count: e.omat.length }) : t("blocked.noOwn"),
+         e.omat, t("blocked.noOwnHint")),
+    el("p", "ohje", t(hallinta.home_assistant ? "blocked.changeHa" : "blocked.changeEnv")),
   );
 }
 
@@ -1092,15 +1167,15 @@ function nykyinenMuokattava() {
 }
 
 function discoveryLisa(p) {
-  return p.discovery_source_playlist ? `Lähtee soittolistasta ${p.discovery_source_playlist}`
-    : "Lähtee tykkäyksistä ja suosikkiartisteista";
+  return p.discovery_source_playlist ? t("pm.discoveryPlaylist", { playlist: p.discovery_source_playlist })
+    : t("pm.discoveryLikes");
 }
 
 async function piirraProfiilimuokkaus() {
   try {
     await haeHallinta();
   } catch (e) {
-    ilmoita(`Profiilia ei saatu: ${e.message}`, true);
+    ilmoita(t("pm.loadFailed", { error: e.message }), true);
     return;
   }
   const p = nykyinenMuokattava();
@@ -1108,7 +1183,7 @@ async function piirraProfiilimuokkaus() {
     palaaProfiilista();
     return;
   }
-  $("pm-paluu").textContent = profiiliPaluu === "mista" ? p.nimi : "Asetukset";
+  $("pm-paluu").textContent = profiiliPaluu === "mista" ? p.nimi : t("settings.title");
   $("pm-nimi").value = p.nimi;
   $("pm-kuvaus").value = p.kuvaus;
   $("pm-discovery").checked = p.discovery;
@@ -1116,15 +1191,13 @@ async function piirraProfiilimuokkaus() {
   $("pm-lahdelista").value = p.discovery_source_playlist;
   $("pm-lahdelista-rivi").hidden = !p.discovery;
   $("pm-suosikit").checked = p.allow_provider_favorites;
-  naytaTallennustila("Tallentuu automaattisesti");
+  naytaTallennustila(t("pm.autosave"));
   piirraProfiilinLahtopisteet(p);
 
-  poistolinkki($("pm-poisto"), "Poista profiili",
-    `Poistetaanko profiili ${p.nimi}? Samalla poistuvat sen lähtöpisteet, tykkäykset, estot, ` +
-    "suosikkiartistit ja kuunteluhistoria. Tätä ei voi perua.",
+  poistolinkki($("pm-poisto"), t("pm.delete"), t("pm.deleteConfirm", { name: p.nimi }),
     async () => {
       await poista(`api/hallinta/profiilit/${enc(p.id)}`);
-      ilmoita(`Profiili ${p.nimi} poistettu.`, false, 3000);
+      ilmoita(t("pm.deleted", { name: p.nimi }), false, 3000);
       await paivitaKaikki();
       if (!profiilit.length) {
         avaaOpas();
@@ -1138,22 +1211,22 @@ function piirraProfiilinLahtopisteet(p) {
   const ryhma = $("pm-lahtopisteet");
   ryhma.replaceChildren();
   for (const l of p.lahtopisteet) {
-    const lisa = l.satunnainen ? "Jokin muista lähtöpisteistä"
-      : l.siemenet.length ? l.siemenet.map((s) => s.nimi).join(", ") : "Ei siemeniä";
-    ryhma.append(rivi({ nimi: l.nimi, lisa, toiminto: () => avaaLahtopiste(p.id, l, "profiilimuokkaus") }));
+    const lisa = l.satunnainen ? t("tile.randomHint")
+      : l.siemenet.length ? l.siemenet.map((s) => s.nimi).join(", ") : t("pm.noSeeds");
+    ryhma.append(rivi({ nimi: lahtopisteNimi(l.nimi), lisa, toiminto: () => avaaLahtopiste(p.id, l, "profiilimuokkaus") }));
   }
-  ryhma.append(lisaysrivi("Lisää lähtöpiste", () => avaaLahtopiste(p.id, null, "profiilimuokkaus")));
+  ryhma.append(lisaysrivi(t("pm.addStartpoint"), () => avaaLahtopiste(p.id, null, "profiilimuokkaus")));
 }
 
 function naytaTallennustila(teksti, palaa = false) {
   $("pm-tallennus").textContent = teksti;
   clearTimeout(tilaAjastin);
-  if (palaa) tilaAjastin = setTimeout(() => ($("pm-tallennus").textContent = "Tallentuu automaattisesti"), 2500);
+  if (palaa) tilaAjastin = setTimeout(() => ($("pm-tallennus").textContent = t("pm.autosave")), 2500);
 }
 
 function ajastaProfiilinTallennus(viive = 700) {
   clearTimeout(tallennusajastin);
-  naytaTallennustila("Muutoksia…");
+  naytaTallennustila(t("pm.changes"));
   tallennusajastin = setTimeout(tallennaProfiili, viive);
 }
 
@@ -1163,7 +1236,7 @@ async function tallennaProfiili() {
   if (!p) return;
   const nimi = $("pm-nimi").value.trim();
   if (!nimi) {
-    naytaTallennustila("Nimi puuttuu, ei tallennettu");
+    naytaTallennustila(t("pm.nameMissing"));
     return;
   }
   const data = {
@@ -1173,16 +1246,16 @@ async function tallennaProfiili() {
     discovery_source_playlist: $("pm-lahdelista").value,
     allow_provider_favorites: $("pm-suosikit").checked,
   };
-  naytaTallennustila("Tallennetaan…");
+  naytaTallennustila(t("pm.saving"));
   try {
     const uusi = await put(`api/hallinta/profiilit/${enc(p.id)}`, data);
     Object.assign(p, uusi);
     $("pm-discovery-lisa").textContent = discoveryLisa(uusi);
     if (profiiliPaluu === "mista") $("pm-paluu").textContent = uusi.nimi;
-    naytaTallennustila("Tallennettu ✓", true);
+    naytaTallennustila(t("pm.saved"), true);
     await paivitaKaikki();
   } catch (e) {
-    naytaTallennustila("Ei tallennettu");
+    naytaTallennustila(t("pm.notSaved"));
     ilmoita(e.message, true);
   }
 }
@@ -1206,7 +1279,7 @@ function avaaLahtopiste(profiiliId, l, paluu) {
     siemenet: (l?.siemenet || []).map((s) => ({ ...s })), paluu, tyyppi: "artisti",
   };
   const profiili = (hallinta?.profiilit || profiilit).find((x) => x.id === profiiliId);
-  $("lm-paluu").textContent = paluu === "opas" ? "Takaisin" : profiili?.nimi || "Takaisin";
+  $("lm-paluu").textContent = paluu === "opas" ? t("nav.back") : profiili?.nimi || t("nav.back");
   $("lm-nimi").value = l?.nimi ?? "";
   $("lm-haku").value = "";
   $("lm-tulokset").replaceChildren();
@@ -1214,11 +1287,10 @@ function avaaLahtopiste(profiiliId, l, paluu) {
   asetaSiementyyppi("artisti");
   piirraSiemenet();
   if (l) {
-    poistolinkki($("lm-poisto"), "Poista lähtöpiste",
-      `Poistetaanko lähtöpiste ${l.nimi}? Jos se on tallennettu esiasetukseksi, esiasetus lakkaa toimimasta.`,
+    poistolinkki($("lm-poisto"), t("lm.delete"), t("lm.deleteConfirm", { name: l.nimi }),
       async () => {
         await poista(`api/hallinta/profiilit/${enc(profiiliId)}/lahtopisteet/${l.id}`);
-        ilmoita(`Lähtöpiste ${l.nimi} poistettu.`, false, 2500);
+        ilmoita(t("lm.deleted", { name: l.nimi }), false, 2500);
         await paivitaKaikki();
         palaaLahtopisteesta();
       });
@@ -1239,7 +1311,7 @@ function piirraSiemenet() {
   lista.replaceChildren();
   lm.siemenet.forEach((s, i) => {
     const li = el("li", "siemen");
-    li.title = s.tyyppi === "artisti" ? "Artisti" : "Soittolista";
+    li.title = t(s.tyyppi === "artisti" ? "lm.artist" : "lm.playlist");
     const nimi = el("span", "siemen-nimi");
     if (s.tyyppi === "soittolista") nimi.append(el("span", "siemen-tyyppi", "≡"));
     nimi.append(s.nimi);
@@ -1248,14 +1320,12 @@ function piirraSiemenet() {
       piirraSiemenet();
       if ($("lm-haku").value.trim()) haeSiemenet();
     });
-    x.setAttribute("aria-label", `Poista ${s.nimi}`);
+    x.setAttribute("aria-label", t("lm.remove", { name: s.nimi }));
     li.append(nimi, x);
     lista.append(li);
   });
   if (!lm.siemenet.length) {
-    lista.append(el("li", "siemenet-tyhja", lm.satunnainen
-      ? "Satunnainen lähtöpiste: valitsee soitettaessa jonkin profiilin muista lähtöpisteistä."
-      : "Ei vielä siemeniä. Hae alta artisti tai soittolista."));
+    lista.append(el("li", "siemenet-tyhja", t(lm.satunnainen ? "lm.randomEmpty" : "lm.empty")));
   }
 }
 
@@ -1263,7 +1333,7 @@ function asetaSiementyyppi(tyyppi) {
   lm.tyyppi = tyyppi;
   $("lm-tyyppi-artisti").setAttribute("aria-checked", String(tyyppi === "artisti"));
   $("lm-tyyppi-soittolista").setAttribute("aria-checked", String(tyyppi === "soittolista"));
-  $("lm-haku").placeholder = tyyppi === "artisti" ? "Hae artistia" : "Hae soittolistaa";
+  $("lm-haku").placeholder = t(tyyppi === "artisti" ? "lm.searchArtist" : "lm.searchPlaylist");
   if ($("lm-haku").value.trim()) haeSiemenet();
 }
 
@@ -1281,7 +1351,7 @@ async function haeSiemenet() {
     return;
   }
   const tyyppi = lm.tyyppi;
-  lmTila("Haetaan…");
+  lmTila(t("search.searching"));
   try {
     const v = await api(tyyppi === "artisti" ? `api/haku/siemenartistit?q=${enc(haku)}`
                                              : `api/haku/soittolistat?q=${enc(haku)}`);
@@ -1289,29 +1359,29 @@ async function haeSiemenet() {
     const kohteet = tyyppi === "artisti" ? v.artistit : v.soittolistat;
     tulokset.replaceChildren(...kohteet.map((k) => lisaystulos({
       kuva: k.kansikuva, nimi: k.nimi,
-      lisa: tyyppi === "soittolista" ? k.omistaja || "Soittolista" : "",
+      lisa: tyyppi === "soittolista" ? k.omistaja || t("lm.playlist") : "",
       lisatty: lm.siemenet.some((s) => s.uri === k.uri),
       toiminto: async () => {
         lm.siemenet.push({ tyyppi, nimi: k.nimi, uri: k.uri });
         piirraSiemenet();
       },
     })));
-    lmTila(kohteet.length ? "" : "Ei löytynyt. Kokeile toista kirjoitusasua.");
+    lmTila(kohteet.length ? "" : t("search.noResults"));
   } catch (e) {
     if (tunnus !== lmHakulaskuri) return;
-    lmTila(`Haku epäonnistui: ${e.message}`);
+    lmTila(t("search.failed", { error: e.message }));
   }
 }
 
 async function tallennaLahtopiste() {
   const nimi = $("lm-nimi").value.trim();
   if (!nimi) {
-    ilmoita("Anna lähtöpisteelle nimi.", true);
+    ilmoita(t("lm.nameMissing"), true);
     $("lm-nimi").focus();
     return;
   }
   if (!lm.siemenet.length && !lm.satunnainen) {
-    ilmoita("Lisää vähintään yksi siemen: hae artisti tai soittolista.", true);
+    ilmoita(t("lm.seedMissing"), true);
     $("lm-haku").focus();
     return;
   }
@@ -1321,7 +1391,7 @@ async function tallennaLahtopiste() {
   try {
     if (lm.id) await put(`${polku}/${lm.id}`, data);
     else await post(polku, data);
-    ilmoita(`Tallennettu: ${nimi}`, false, 2500);
+    ilmoita(t("lm.saved", { name: nimi }), false, 2500);
     await paivitaKaikki();
     palaaLahtopisteesta();
   } catch (e) {
@@ -1361,7 +1431,7 @@ function naytaOpasvaihe(n) {
 async function opasVaihe1() {
   const nimi = $("opas-nimi").value.trim();
   if (!nimi) {
-    ilmoita("Anna profiilille nimi.", true);
+    ilmoita(t("guide.nameMissing"), true);
     return;
   }
   const b = $("opas-1-seuraava");
@@ -1382,7 +1452,7 @@ async function opasVaihe2() {
   if (valittu) {
     if (!(await tallennaSoitin(valittu))) return;
   } else {
-    ilmoita("Soitinta ei valittu. Valitse se myöhemmin asetuksista.", true, 6000);
+    ilmoita(t("guide.noPlayer"), true, 6000);
   }
   piirraOpas3();
 }
@@ -1400,11 +1470,11 @@ async function piirraOpas3() {
   const ryhma = $("opas-lahtopisteet");
   ryhma.replaceChildren();
   for (const l of lahtopisteet) {
-    ryhma.append(rivi({ nimi: l.nimi, lisa: l.siemenet.map((s) => s.nimi).join(", ") || "Ei siemeniä",
+    ryhma.append(rivi({ nimi: l.nimi, lisa: l.siemenet.map((s) => s.nimi).join(", ") || t("pm.noSeeds"),
                         toiminto: () => avaaLahtopiste(opasProfiili, l, "opas") }));
   }
   if (lahtopisteet.length < OPAS_LAHTOPISTEITA) {
-    ryhma.append(lisaysrivi("Lisää lähtöpiste", () => avaaLahtopiste(opasProfiili, null, "opas")));
+    ryhma.append(lisaysrivi(t("pm.addStartpoint"), () => avaaLahtopiste(opasProfiili, null, "opas")));
   }
   $("opas-valmis").disabled = !lahtopisteet.length;
 }
@@ -1416,9 +1486,45 @@ async function opasValmis() {
   if (p) valitseProfiili(p);
 }
 
+// ---------- kieli (3.3.0) ----------
+
+function piirraKielivalinta() {
+  const lista = $("kielilista");
+  const valittu = kieliasetus();
+  const vaihtoehdot = [
+    { arvo: "auto", nimi: t("lang.auto"), lisa: t("lang.autoHint", { language: t(`lang.${selaimenKieli()}`) }) },
+    { arvo: "en", nimi: t("lang.en") },
+    { arvo: "fi", nimi: t("lang.fi") },
+  ];
+  lista.replaceChildren(...vaihtoehdot.map((v) => {
+    const tekstit = el("span", "rivi-tekstit");
+    tekstit.append(el("span", "rivi-nimi", v.nimi));
+    if (v.lisa) tekstit.append(el("span", "rivi-lisa", v.lisa));
+    const b = nappi([tekstit, ikoni("valittu", 22)], "soitinvaihtoehto", () => vaihdaKieli(v.arvo));
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(v.arvo === (KIELET.includes(valittu) ? valittu : "auto")));
+    if (v.arvo !== "auto") b.lang = v.arvo;
+    return b;
+  }));
+}
+
+// Valinta tallennetaan selaimeen: jokainen laite voi käyttää omaa kieltään.
+async function vaihdaKieli(arvo) {
+  try {
+    localStorage.setItem(KIELIASETUS, arvo);
+  } catch (_) {}
+  await lataaKieli();
+  piirraProfiilit();
+  if (valittuProfiili) piirraLahtopisteet(valittuProfiili);
+  if (viimeisinTila) piirraMini(viimeisinTila);
+  if (hallinta) await piirraHallinta();
+  else piirraKielivalinta();
+}
+
 // ---------- käynnistys ----------
 
 async function alusta() {
+  await lataaKieli();
   // Kuka kuuntelee / Mistä lähdetään
   $("takaisin-profiileihin").addEventListener("click", takaisinProfiileihin);
   $("hallinta-nappi").addEventListener("click", avaaHallinta);
@@ -1534,7 +1640,7 @@ async function alusta() {
       return;
     }
   } catch (e) {
-    ilmoita(`Profiileja ei saatu: ${e.message}`, true, 10000);
+    ilmoita(t("profiles.loadFailed", { error: e.message }), true, 10000);
   }
   aloitaMini();
 }
