@@ -8,9 +8,9 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import asetukset as asetukset_mod
 from . import profiilit as profiilit_mod
@@ -127,18 +127,49 @@ def _virhe(e: MAVirhe) -> HTTPException:
 
 # ---------- sivu ----------
 
+# 3.2.1: välimuisti. Ilman Cache-Control-otsaketta selain arvioi itse, kauanko tiedosto kelpaa, ja
+# puhelin saattoi päivityksen jälkeen näyttää vanhaa sivua. Siksi:
+#   - index.html ja manifest: no-cache (selain tarkistaa aina, onko uudempi)
+#   - static/app.js?v=<versio> ja static/style.css?v=<versio>: versio osoitteessa, saa säilyä
+#   - muut staattiset tiedostot ilman versiota: no-cache (ETagin ansiosta tarkistus on kevyt)
+EI_VALIMUISTIA = {"Cache-Control": "no-cache"}
+VERSIO_MERKKI = "__VERSIO__"  # index.html: static/app.js?v=__VERSIO__
+
+
+def _sivun_versio() -> str:
+    """Versio tiedostojen osoitteisiin. Jos Supervisor ei kertonut versiota, käytetään tiedostojen
+    muutosaikaa, joten osoite vaihtuu silti jokaisen päivityksen myötä."""
+    if tila.versio:
+        return tila.versio
+    ajat = [int((STATIC / n).stat().st_mtime) for n in ("app.js", "style.css") if (STATIC / n).exists()]
+    return str(max(ajat, default=0))
+
+
 @app.get("/", include_in_schema=False)
 async def etusivu():
     index = STATIC / "index.html"
     if index.exists():
-        return FileResponse(index)
+        sivu = index.read_text(encoding="utf-8").replace(VERSIO_MERKKI, _sivun_versio())
+        return HTMLResponse(sivu, headers=EI_VALIMUISTIA)
     return PlainTextResponse("Cratedigger: taustapalvelu toimii, mutta käyttöliittymä (static/) puuttuu.")
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
 async def manifest():
     # Tarjoillaan juuresta, jotta aloitusnäytön kuvakkeen laajuus (scope) on koko sovellus.
-    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json",
+                        headers=EI_VALIMUISTIA)
+
+
+@app.middleware("http")
+async def staattisten_valimuisti(request: Request, seuraava):
+    vastaus = await seuraava(request)
+    if request.url.path.startswith("/static/") and vastaus.status_code in (200, 304):
+        if request.query_params.get("v"):
+            vastaus.headers["Cache-Control"] = "public, max-age=86400"
+        else:
+            vastaus.headers["Cache-Control"] = "no-cache"
+    return vastaus
 
 
 if STATIC.exists():
@@ -336,6 +367,20 @@ class Toive(BaseModel):
     # 3.2.0: "samankaltainen" (toive seuraavaksi, sitten radio siitä) tai "kanava" (toive
     # seuraavaksi, sitten nykyinen jono jatkuu). Vastauksen tapa "heti", jos mikään ei soinut DJ:n kautta.
     tapa: str = Field(pattern="^(samankaltainen|kanava)$")
+
+    @field_validator("tapa", mode="before")
+    @classmethod
+    def _vanha_tapa(cls, arvo):
+        # 3.2.1: välimuistissa oleva vanha sivu (ennen 3.2.0) lähettää vanhoja tapoja.
+        uusi = VANHAT_TOIVETAVAT.get(arvo)
+        if uusi:
+            log.info("Vanha toivetapa %r käsitellään tapana %r (selaimessa vanha sivu)", arvo, uusi)
+            return uusi
+        return arvo
+
+
+# Ennen 3.2.0: "seuraava" = toive seuraavaksi ja jono jatkuu, "radio" = radio toiveesta.
+VANHAT_TOIVETAVAT = {"seuraava": "kanava", "radio": "samankaltainen"}
 
 
 @app.post("/api/toive")

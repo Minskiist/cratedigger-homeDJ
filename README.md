@@ -2,6 +2,10 @@
   <img src="logo.png" width="120" alt="Cratedigger logo">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Minskiist/cratedigger-homeDJ/actions/workflows/tests.yml"><img src="https://github.com/Minskiist/cratedigger-homeDJ/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+</p>
+
 # Cratedigger – a home DJ for Music Assistant
 
 **Pick who is listening and where to start. Cratedigger keeps the music going.**

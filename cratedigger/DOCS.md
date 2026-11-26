@@ -55,7 +55,8 @@ Assistant's search. Deleting a profile also deletes its likes, blocks, favourite
 history, so it asks for confirmation.
 
 You can also import profiles from `profiilit.yaml` in the app's config folder
-(`/addon_configs/<repo>_cratedigger/`): it is imported once, if the database has no profiles yet.
+(`/app_configs/<repo>_cratedigger/`; on older Home Assistant versions
+`/addon_configs/<repo>_cratedigger/`): it is imported once, if the database has no profiles yet.
 Template: `profiilit.example.yaml`.
 
 Per-profile settings (on the settings page or in the file):

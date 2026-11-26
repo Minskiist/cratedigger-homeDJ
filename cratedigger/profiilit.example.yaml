@@ -1,7 +1,8 @@
 # Cratedigger: profiles and starting points (import format)
 #
 # Copy this file as profiilit.yaml into the app's config folder
-# (/addon_configs/<repo>_cratedigger/ in Studio Code Server or Samba).
+# (/app_configs/<repo>_cratedigger/ in SSH or Studio Code Server;
+# /addon_configs/<repo>_cratedigger/ on older Home Assistant versions).
 # It is imported into the database on the next start, only if there are no profiles yet.
 #
 # Each starting point (lahtopiste) has seeds (siemenet). A seed is either

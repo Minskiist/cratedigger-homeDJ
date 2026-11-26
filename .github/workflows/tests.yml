@@ -1,0 +1,42 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cratedigger
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same Python as the Home Assistant app image (base-python:3.14).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: cratedigger/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      # The tests never contact a real Music Assistant: they use a fake client and a
+      # temporary database. Node.js (preinstalled on the runner) checks one app.js helper.
+      - name: Run tests
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          status=0
+          for test in tests/v*_testit.py; do
+            echo "::group::$test"
+            python "$test" || status=1
+            echo "::endgroup::"
+          done
+          exit $status

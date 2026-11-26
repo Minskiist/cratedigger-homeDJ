@@ -451,19 +451,37 @@ class DJ:
     async def _toisto_ja_sekoitus_pois(self, pid: str) -> None:
         """DJ:n oma jono soi aina järjestyksessä ilman toistoa: toisto tai sekoitus (esim. Music
         Assistantin tai Home Assistantin mediakortista) jättäisi toiveen pyörimään tai sekoittaisi
-        radion. Koskee vain DJ:n omaa soitinta. Virhe ei estä käynnistystä."""
+        radion. Koskee vain DJ:n omaa soitinta. Virhe ei estä käynnistystä.
+
+        3.2.1: dynaamisessa jonossa (radio_playlist, kenttä is_dynamic) Music Assistant ei salli
+        sekoituksen muuttamista ("Cannot change shuffle while the queue is in dynamic mode"), joten
+        sitä ei yritetä. Dynaaminen jono etenee silti järjestyksessä."""
         try:
             jono = await self.ma.kutsu("player_queues/get", queue_id=pid) or {}
-            toisto, sekoitus = jono.get("repeat_mode"), jono.get("shuffle_enabled")
-            if toisto not in (None, "off"):
-                log.warning("Jonon toistotila oli päällä (%s): asetetaan pois", toisto)
-                await self.ma.kutsu("player_queues/repeat", queue_id=pid, repeat_mode="off")
-            if sekoitus:
-                log.warning("Jonon sekoitus oli päällä: asetetaan pois")
-                await self.ma.kutsu("player_queues/shuffle", queue_id=pid, shuffle_enabled=False)
-            self._jonoasetukset = ("off", False)
         except MAVirhe as e:
-            log.warning("Toistoa ja sekoitusta ei saatu pois päältä: %s", e)
+            log.warning("Jonon tilaa ei saatu: %s", e)
+            return
+        toisto, sekoitus = jono.get("repeat_mode"), bool(jono.get("shuffle_enabled"))
+        if toisto not in (None, "off"):
+            log.warning("Jonon toistotila oli päällä (%s): asetetaan pois", toisto)
+            try:
+                await self.ma.kutsu("player_queues/repeat", queue_id=pid, repeat_mode="off")
+                toisto = "off"
+            except MAVirhe as e:
+                log.warning("Toistotilaa ei saatu pois päältä: %s", e)
+        if sekoitus and jono.get("is_dynamic"):
+            log.info("Jonon sekoitus on päällä, mutta jono on dynaaminen: Music Assistant ei salli "
+                     "muutosta, joten sitä ei yritetä")
+        elif sekoitus:
+            log.warning("Jonon sekoitus oli päällä: asetetaan pois")
+            try:
+                await self.ma.kutsu("player_queues/shuffle", queue_id=pid, shuffle_enabled=False)
+                sekoitus = False
+            except MAVirhe as e:
+                log.warning("Sekoitusta ei saatu pois päältä: %s", e)
+        # Jonovahti vertaa tähän: kirjataan todellinen tila, ettei jäljelle jäänyt sekoitus
+        # näytä myöhemmin muualta tulleelta muutokselta.
+        self._jonoasetukset = (toisto or "off", sekoitus)
 
     def _seuraa_jonoasetuksia(self, jono: dict) -> None:
         """Jonovahti: kirjaa lokiin, jos jonon toisto- tai sekoitustila muuttuu muualta."""

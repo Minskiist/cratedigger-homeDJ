@@ -1,5 +1,19 @@
 # Muutokset
 
+## 3.2.1
+
+- Korjaus: sivu ja sen tiedostot eivät jää selaimen välimuistiin päivityksen jälkeen. Sivu
+  tarkistetaan aina (no-cache), ja app.js ja style.css ladataan versionumerolla. Aiemmin puhelin
+  saattoi näyttää vanhaa toivesivua, ja toive epäonnistui ("[object Object]").
+- Virheilmoitukset näkyvät luettavana tekstinä myös silloin, kun pyyntö on virheellinen (422).
+- Vanhan sivun toivetavat toimivat: "seuraava" käsitellään tapana "kanava" ja "radio" tapana
+  "samankaltainen". Muunnos kirjataan lokiin.
+- Korjaus: sekoitusta ei yritetä muuttaa, kun jono on dynaaminen (radio). Music Assistant ei salli
+  sitä ja vastasi virheellä 500. Lokiin kirjataan nyt tietorivi varoituksen sijaan. Toistotila
+  asetetaan edelleen pois.
+- Ohjeissa sovelluksen asetuskansio on `/app_configs/<repo>_cratedigger/` (vanhemmissa Home
+  Assistant -versioissa `/addon_configs/`).
+
 ## 3.2.0 – Uusi ulkoasu ja toivekorjaus
 
 - Uusi ulkoasu: Cratedigger-logo, Outfit-fontti (SIL Open Font License 1.1, mukana paketissa,

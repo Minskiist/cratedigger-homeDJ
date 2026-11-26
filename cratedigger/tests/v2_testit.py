@@ -3,7 +3,7 @@
 Käyttää väliaikaista tietokantaa ja Music Assistantia jäljittelevää valeasiakasta, joten
 yhtään komentoa ei lähde oikealle Music Assistantille.
 
-Käyttö:  .venv\\Scripts\\python scripts\\v2_testit.py
+Käyttö:  .venv\\Scripts\\python tests\\v2_testit.py
 """
 
 import asyncio

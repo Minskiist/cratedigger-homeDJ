@@ -2,6 +2,10 @@
   <img src="logo.png" width="120" alt="Cratedigger-logo">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Minskiist/cratedigger-homeDJ/actions/workflows/tests.yml"><img src="https://github.com/Minskiist/cratedigger-homeDJ/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+</p>
+
 # Cratedigger – Koti-DJ Music Assistantille
 
 **Valitse, kuka kuuntelee ja mistä lähdetään. Cratedigger pitää musiikin soimassa.**

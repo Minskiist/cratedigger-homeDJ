@@ -55,7 +55,8 @@ Music Assistantin haulla. Profiilin poisto poistaa myös sen tykkäykset, estot,
 historian, joten se vahvistetaan erikseen.
 
 Profiilit voi myös tuoda tiedostosta `profiilit.yaml` sovelluksen asetushakemistossa
-(`/addon_configs/<repo>_cratedigger/`): se tuodaan kerran, jos tietokannassa ei vielä ole
+(`/app_configs/<repo>_cratedigger/`, vanhemmissa Home Assistant -versioissa
+`/addon_configs/<repo>_cratedigger/`): se tuodaan kerran, jos tietokannassa ei vielä ole
 profiileja. Malli: `profiilit.example.yaml`.
 
 Profiilikohtaiset asetukset (asetussivulla tai tiedostossa):

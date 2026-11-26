@@ -2,7 +2,7 @@
 selainsoittimien suodatus ja asetussivun uudet tiedot.
 
 Ei kutsu oikeaa Music Assistantia: vale-MA muistaa jonon tilan ja kirjaa komennot.
-Käyttö:  python scripts/v32_testit.py
+Käyttö:  python tests/v32_testit.py
 """
 import asyncio
 import logging
@@ -158,8 +158,9 @@ for tila, syy in (("ei_toistoa", "mikään ei soinut"), ("muu", "soitin oli muus
         tarkista(pm["option"] == "replace" and pm.get("radio_mode") is True, f"{tila}, {tapa}: heti radiona")
         tarkista(any("alkaa heti radiona" in r and syy in r for r in loki.rivit), f"{tila}, {tapa}: syy lokissa")
 
-r = TestClient(main.app).post("/api/toive", json={"profiili": "alex", "uri": "u", "kappale": "k", "tapa": "radio"})
-tarkista(r.status_code == 422, "vanha toivetapa (radio) hylätään")
+# 3.2.1: vanhat tavat (radio, seuraava) muunnetaan uusiksi, ks. v321_testit.py
+r = TestClient(main.app).post("/api/toive", json={"profiili": "alex", "uri": "u", "kappale": "k", "tapa": "jokin"})
+tarkista(r.status_code == 422, "tuntematon toivetapa hylätään")
 
 # --- toisto ja sekoitus pois ennen käynnistystä ---
 ma, dj = uusi_dj(toisto="one", sekoitus=True)

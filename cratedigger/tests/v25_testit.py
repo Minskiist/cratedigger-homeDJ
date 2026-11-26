@@ -22,9 +22,9 @@ def tarkista(ehto, kuvaus):
 
 
 # --- osoiteavaimet ---
-for nimi, odotettu in [("Suosikit", "suosikit"), ("Yllätä minut", "yllata-minut"),
-                       ("Voimalliset naisäänet", "voimalliset-naisaanet"), ("Tykätyt", "tykatyt"),
-                       ("Audiofiilisetti", "audiofiilisetti"), ("Vilma Jää -henkinen", "vilma-jaa-henkinen")]:
+for nimi, odotettu in [("Iltajazz", "iltajazz"), ("Yllätä minut", "yllata-minut"),
+                       ("Pehmeät äänet", "pehmeat-aanet"), ("Tykätyt", "tykatyt"),
+                       ("Lounge", "lounge"), ("Sade Yö -tunnelma", "sade-yo-tunnelma")]:
     tarkista(e.osoiteavain(nimi) == odotettu, f"{nimi!r} → {odotettu}")
 tarkista(e.hiljainen_wav()[:4] == b"RIFF", "hiljainen WAV alkaa RIFF")
 
@@ -51,7 +51,7 @@ async def vahtitesti():
     tarkista(not v.vastaanota("sam/pop", k, "testi"), "sama osoite toistorajan sisällä ohitetaan")
     await asyncio.sleep(1.2)
     tarkista(v.vastaanota("sam/pop", k, "testi"), "uusi painallus toistorajan jälkeen käynnistää")
-    tarkista(v.vastaanota("yhdessa/jazz", k, "testi"), "toinen esiasetus korvaa odottavan")
+    tarkista(v.vastaanota("together/jazz", k, "testi"), "toinen esiasetus korvaa odottavan")
     await asyncio.sleep(1.0)
     tarkista(len(kaynnistyksia) == 2, "korvattu ei käynnistynyt, uusin käynnistyi")
 

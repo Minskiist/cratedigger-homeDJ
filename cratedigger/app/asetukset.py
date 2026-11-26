@@ -2,8 +2,9 @@
 
 1. Home Assistant -sovelluksena: Supervisor kirjoittaa asetussivun arvot tiedostoon
    /data/options.json (ma_url, ma_token, ma_player, block_holiday_music, blocked_words). Sovelluksen oma
-   asetushakemisto /config (app_config) näkyy Studio Code Serverissä polussa
-   /addon_configs/<slug>/. Sieltä luetaan profiilit.yaml tuontia varten ja migrate/-kansio
+   asetushakemisto /config (app_config) näkyy isännällä, SSH:ssa ja Studio Code Serverissä
+   polussa /app_configs/<repo>_cratedigger/ (vanhemmissa Home Assistant -versioissa
+   /addon_configs/). Sieltä luetaan profiilit.yaml tuontia varten ja migrate/-kansio
    vanhan Koti-DJ:n tietokannan siirtoa varten.
 
 2. Kehityksessä: omat tiedot kansiossa oma/ (ei julkaista): oma/.env, oma/profiilit.yaml ja

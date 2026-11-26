@@ -4,7 +4,7 @@ Ei kutsu Music Assistantia eikä soita mitään: DJ korvataan testiversiolla, ja
 väliaikaisessa kansiossa. Lopuksi käynnistetään palvelin (app.palvelin) Home Assistant -tilassa
 väliaikaisilla asetuksilla ja tarkistetaan molemmat portit.
 
-Käyttö:  python scripts/v31_testit.py
+Käyttö:  python tests/v31_testit.py
 """
 import json
 import os

@@ -22,13 +22,27 @@ async function api(polku, valinnat = {}) {
   if (!vastaus.ok) {
     let viesti = `Virhe ${vastaus.status}`;
     try {
-      const d = (await vastaus.json()).detail;
-      if (typeof d === "string") viesti = d;
-      else if (Array.isArray(d) && d[0]?.msg) viesti = d[0].msg;
+      viesti = virheteksti((await vastaus.json()).detail) || viesti;
     } catch (_) {}
     throw new Error(viesti);
   }
   return vastaus.json();
+}
+
+// FastAPI:n virhe luettavaksi: detail on tekstiä tai (422) lista {loc, msg} -olioita.
+function virheteksti(d) {
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) {
+    const osat = d.map((v) => {
+      if (typeof v === "string") return v;
+      const kentta = Array.isArray(v?.loc) ? v.loc.filter((o) => o !== "body").join(".") : "";
+      const msg = v?.msg || JSON.stringify(v);
+      return kentta ? `${kentta}: ${msg}` : msg;
+    });
+    return osat.length ? `Virheellinen pyyntö (${osat.join("; ")})` : "";
+  }
+  if (d && typeof d === "object") return d.msg || JSON.stringify(d);
+  return "";
 }
 const post = (polku, data) => api(polku, { method: "POST", body: JSON.stringify(data ?? {}) });
 const put = (polku, data) => api(polku, { method: "PUT", body: JSON.stringify(data ?? {}) });
