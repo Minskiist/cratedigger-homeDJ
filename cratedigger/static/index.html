@@ -149,7 +149,7 @@
 
           <div class="tidal-rivi">
             <button id="tidal-valinta" class="lappu" type="button" aria-pressed="false" hidden>
-              <svg width="16" height="16"><use href="#i-plus"/></svg><span data-i18n="now.tidalChip">To Tidal favorites</span>
+              <svg width="16" height="16"><use href="#i-plus"/></svg><span data-i18n="now.tidalChip">To favorites</span>
             </button>
           </div>
 
@@ -201,7 +201,7 @@
       </form>
       <div class="tidal-rivi tidal-rivi-vasen">
         <button id="suosikki-tidal" class="lappu" type="button" aria-pressed="false" hidden>
-          <svg width="16" height="16"><use href="#i-plus"/></svg><span data-i18n="fav.alsoTidal">Also to Tidal favorites</span>
+          <svg width="16" height="16"><use href="#i-plus"/></svg><span data-i18n="fav.alsoTidal">Also to favorites</span>
         </button>
       </div>
       <p id="suosikki-tila" class="tilateksti" hidden></p>
@@ -313,8 +313,8 @@
           <label class="kenttaotsikko" for="pm-lahdelista" data-i18n="pm.sourcePlaylist">Source playlist (optional)</label>
           <input id="pm-lahdelista" class="kentta" placeholder="Playlist name" data-i18n-placeholder="pm.playlistPlaceholder" autocomplete="off">
         </div>
-        <label class="kytkinrivi">
-          <span class="rivi-tekstit"><span class="rivi-nimi" data-i18n="pm.allowTidal">May add Tidal favorites</span>
+        <label id="pm-suosikit-rivi" class="kytkinrivi">
+          <span class="rivi-tekstit"><span class="rivi-nimi" data-i18n="pm.allowTidal">May add favorites</span>
             <span class="rivi-lisa" data-i18n="pm.allowTidalHint">Adding only, never removing</span></span>
           <input id="pm-suosikit" class="kytkin" type="checkbox" role="switch">
         </label>
@@ -399,6 +399,23 @@
         <div id="opas-lahtopisteet" class="ryhma"></div>
         <button id="opas-valmis" class="paanappi" type="button" disabled data-i18n="guide.done">Done, let's listen!</button>
       </div>
+    </section>
+
+    <!-- ===== Kunto: token puuttuu tai Music Assistant ei vastaa (3.3.1) ===== -->
+    <section id="kunto" class="nakyma kunto" hidden>
+      <header class="ylapalkki">
+        <div class="brandi">
+          <img class="brandi-logo" src="static/icons/logo.svg" alt="" width="40" height="40">
+          <span class="brandi-tekstit">
+            <span class="brandi-nimi">Cratedigger</span>
+            <span class="brandi-ala" data-i18n="app.subtitle">Home DJ</span>
+          </span>
+        </div>
+      </header>
+      <h1 id="kunto-otsikko" class="otsikko otsikko-tiivis"></h1>
+      <p id="kunto-teksti" class="ohje"></p>
+      <ol id="kunto-ohjeet" class="kunto-ohjeet"></ol>
+      <button id="kunto-uudelleen" class="paanappi" type="button" data-i18n="health.retry">Try again</button>
     </section>
 
     <div id="ilmoitus" class="ilmoitus" role="status" hidden>

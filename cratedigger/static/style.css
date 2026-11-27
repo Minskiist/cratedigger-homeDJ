@@ -166,6 +166,9 @@ svg { flex: none; }
 .tiili.tykatyt { border-color: var(--oranssi); }
 .tiili.tykatyt svg { color: var(--oranssi); }
 .tiili:disabled { opacity: 0.45; }
+/* 3.3.1: harmaan tiilen syy näkyy kokonaan (enintään kolme riviä) */
+.tiili:disabled .tiili-lisa { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; line-clamp: 3; }
 .tiili.kaynnistyy { border-color: var(--oranssi-vaalea); animation: syke 1s ease-in-out infinite; }
 @keyframes syke { 50% { opacity: 0.6; } }
 
@@ -444,10 +447,19 @@ input[type="range"] { flex: 1; min-width: 0; height: 32px; accent-color: var(--v
 .esiasetukset { display: flex; flex-direction: column; gap: 12px; }
 .esiasetus { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
 .esiasetus-rivi { display: flex; gap: 10px; align-items: center; }
+/* 3.3.1: koko osoite näkyy (rivittyy), ei katkea kentän reunaan */
 .osoite {
-  flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 12px;
+  flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; border-radius: 12px;
   border: 2px solid var(--reuna); background: var(--kentta); color: var(--teksti); font-size: 14px;
+  line-height: 1.35; overflow-wrap: anywhere; word-break: break-all; user-select: all;
 }
+
+/* ---------- kunto: token puuttuu tai Music Assistant ei vastaa (3.3.1) ---------- */
+
+.kunto { display: flex; flex-direction: column; gap: 16px; }
+.kunto-ohjeet { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px;
+  font-size: 15px; line-height: 1.45; color: var(--teksti); }
+.kunto-ohjeet code { overflow-wrap: anywhere; }
 .sanat { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; }
 .sana { padding: 4px 12px; border-radius: 999px; background: var(--pinta-2); font-size: 14px; color: var(--linkki); }
 

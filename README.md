@@ -55,8 +55,9 @@ switched off.
 1. In Home Assistant go to **Settings → Apps → App store → ⋮ → Repositories** and add
    `https://github.com/Minskiist/cratedigger-homeDJ`
 2. Install **Cratedigger**.
-3. In Music Assistant create a long-lived token (**Settings → Profile**) and paste it into the
-   app's options (`ma_token`).
+3. In Music Assistant create a token: **Settings → Profile → Long-lived access tokens → Create new
+   token**. Give it a name (for example `cratedigger`) and copy it right away: it is shown only
+   once. Paste it into the app's options (`ma_token`).
 4. Start the app and open **Cratedigger** from the sidebar. A short setup asks for a profile,
    a player and 1–3 starting points.
 
@@ -75,7 +76,7 @@ it is on, anyone on your home network can control the music. It is off by defaul
 | Storage | SQLite: profiles, starting points, likes, blocks, history |
 | Frontend | Vanilla HTML, CSS and JavaScript, installable as a PWA |
 | Packaging | Home Assistant app (Docker, Supervisor ingress) |
-| Tests | 190+ checks in `cratedigger/tests/`, run against a fake Music Assistant |
+| Tests | 290+ checks in `cratedigger/tests/`, run against a fake Music Assistant |
 
 The code uses Finnish names (for example `profiilit` = profiles, `lahtopisteet` = starting
 points, `siemenet` = seeds), because the project started as a family app in Finland.
@@ -85,7 +86,7 @@ Run the tests:
 ```bash
 cd cratedigger
 pip install -r requirements.txt
-python tests/v32_testit.py
+for t in tests/v*_testit.py; do python "$t" || break; done
 ```
 
 ## The story

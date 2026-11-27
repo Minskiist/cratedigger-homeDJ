@@ -46,6 +46,9 @@ class TestiDJ:
     async def soittimet(self):
         return ["Kitchen", "Living Room"]
 
+    async def palvelu(self):  # 3.3.1
+        return {"nimi": "TestMusic", "suosikit": True, "samankaltaiset": True}
+
     def vaihda_soitin(self, nimi):
         self.soittimen_nimi = nimi
 

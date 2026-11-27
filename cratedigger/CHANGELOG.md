@@ -1,5 +1,26 @@
 # Muutokset
 
+## 3.3.1 – Uuden käyttäjän korjaukset
+
+- Puuttuva tai väärä Music Assistant -token ei enää kaada sovellusta. Cratedigger avaa ohjesivun
+  (englanniksi ja suomeksi), joka kertoo, miten token luodaan ja mihin se liitetään. Sama sivu
+  näytetään, jos Music Assistant ei vastaa. Tokenin hylkäys (401) näkyy muodossa "tarkista token".
+- 👍 ja suosikkiartisti tallentuvat aina. Jos lisäys musiikkipalvelun suosikkeihin epäonnistuu,
+  siitä tulee erillinen ilmoitus.
+- Musiikkipalvelun nimi ja ominaisuudet luetaan Music Assistantista (uusi lukukomento `providers`).
+  Palvelun suosikkilappu ja profiiliasetus näkyvät vain, jos palvelu tukee suosikkeja.
+- Yllätä minut on harmaana ja syy kerrotaan, kun sitä ei voi käyttää (ei vielä tykkäyksiä tai
+  suosikkiartisteja, tai palvelu ei tarjoa samankaltaisia artisteja). Käyttäjän tilanteet eivät ole
+  lokissa virheitä (HTTP 409). Kokoamisilmoitus näytetään vasta, kun kokoaminen oikeasti kestää.
+- Ennen soittimen valintaa lokiin tulee yksi tietorivi toistuvien varoitusten sijaan. Selainsoittimet
+  eivät vaikuta automaattiseen soitinvalintaan eivätkä näy soitinluettelossa.
+- Esiasetukset: englanninkieliset rinnakkaisosoitteet `surprise-me` ja `liked`, ja nimet "Surprise
+  me" ja "Liked" on varattu. Nykyiset osoitteet eivät muutu. Asetussivu näyttää kielen mukaisen
+  osoitteen kokonaan ja käännetyn nimen.
+- Siirtokansio `migrate/` hyväksyy myös toisen asennuksen `cratedigger.sqlite3`-tiedoston.
+- Ohjeet: tokenin luonti, suoran portin asetus, linkki mallitiedostoon, sekoituksen rajoitus ja
+  testien ajo. Ohjatun aloituksen vanha virheilmoitus ei jää näkyviin seuraavaan vaiheeseen.
+
 ## 3.3.0 – Käyttöliittymän kielet
 
 - Käyttöliittymä englanniksi ja suomeksi. Kaikki tekstit ovat käännöstiedostoissa

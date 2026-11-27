@@ -62,6 +62,10 @@ class ValeMA:
             return None
         if komento in ("player_queues/play_media", "music/favorites/add_item"):
             return None
+        if komento == "providers":  # 3.3.1: musiikkipalvelun nimi ja ominaisuudet
+            return [{"type": "music", "domain": "testmusic", "name": "TestMusic", "available": True,
+                     "is_streaming_provider": True,
+                     "supported_features": ["search", "library_tracks_edit", "library_artists_edit", "similar_artists"]}]
         if komento == "players/cmd/next":
             self.indeksi += 1
             self.kulunut = 0.0

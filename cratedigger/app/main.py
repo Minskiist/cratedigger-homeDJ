@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import asetukset as asetukset_mod
 from . import profiilit as profiilit_mod
 from .asetukset import JUURI
-from .dj import DJ, TYKATYT, YLLATA, EiOikeutta, Ristiriita, tarkista_suosikkioikeus
+from .dj import DJ, ODOTUSKOODIT, TYKATYT, YLLATA, EiOikeutta, Ristiriita, tarkista_suosikkioikeus
 from .esiasetukset import OLETUSVASTAUS, VASTAUKSET, Esiasetusvahti, hiljainen_wav, osoiteavain
 from .ma_client import KoodattuVirhe, MAClient, MAVirhe
 from .tietokanta import Tietokanta, normalisoi
@@ -67,7 +67,10 @@ async def elinkaari(app: FastAPI):
     try:
         await tila.dj.player_id()
     except MAVirhe as e:
-        log.error("Soitinta ei saatu selville käynnistyksessä: %s", e)
+        if e.koodi in ODOTUSKOODIT:
+            log.info("Odotetaan asetusta: %s", e)
+        else:
+            log.error("Soitinta ei saatu selville käynnistyksessä: %s", e)
     tila.dj.kaynnista_vahti()
     yield
     await tila.dj.pysayta_vahti()
@@ -120,7 +123,16 @@ def _paivita_estosanat() -> None:
              "päällä" if a.block_holiday_music else "pois", len(a.blocked_words))
 
 
+# 3.3.1: tilanteet, jotka käyttäjä voi itse ratkaista (tykkää ensin, valitse soitin, anna token).
+# Ne eivät ole palvelinvirheitä: HTTP 409 ja tietorivi lokiin.
+KAYTTAJAN_TILANTEET = {"liked_empty", "surprise_disabled", "surprise_no_favorites", "surprise_no_new_artists",
+                       "surprise_not_supported", "random_no_startpoints", "seeds_not_found", *ODOTUSKOODIT}
+
+
 def _virhe(e: MAVirhe) -> HTTPException:
+    if e.koodi in KAYTTAJAN_TILANTEET:
+        log.info("%s", e)
+        return HTTPException(status_code=409, detail=e.detail())
     log.error("%s", e)
     return HTTPException(status_code=502, detail=e.detail())
 
@@ -186,10 +198,45 @@ if STATIC.exists():
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+# ---------- kunto ja musiikkipalvelu (3.3.1) ----------
+
+@app.get("/api/kunto")
+async def kunto():
+    """Onko Cratedigger käyttövalmis? ongelma: None, "token_missing", "token_invalid" tai
+    "ma_unreachable". Käyttöliittymä näyttää ongelmasta ohjesivun (molemmilla kielillä)."""
+    ongelma = None
+    if tila.ma.token_puuttuu:
+        ongelma = "token_missing"
+    else:
+        try:
+            await tila.ma.kutsu("players/all", aikaraja=8)
+        except MAVirhe as e:
+            ongelma = e.koodi if e.koodi in ("token_invalid", "token_missing") else "ma_unreachable"
+    return {"ongelma": ongelma, "home_assistant": tila.asetukset.lahde == "home-assistant", "ma_url": tila.ma.url}
+
+
+@app.get("/api/palvelu")
+async def palvelu():
+    """Musiikkipalvelun nimi ja ominaisuudet (suosikkilappu, Yllätä minut)."""
+    return await tila.dj.palvelu()
+
+
 # ---------- profiilit ----------
+
+def _yllatyksen_syy(p: profiilit_mod.Profiili, palvelu: dict) -> str | None:
+    """Miksi Yllätä minut ei ole käytettävissä (3.3.1): "not_supported" (palvelu ei tarjoa
+    samankaltaisia artisteja), "no_taste" (ei tykkäyksiä, suosikkiartisteja eikä lähdesoittolistaa)
+    tai None (käytettävissä)."""
+    if palvelu.get("samankaltaiset") is False:
+        return "not_supported"
+    if not (tila.tk.on_tykattyja(p.id) or p.discovery_source_playlist):
+        return "no_taste"
+    return None
+
 
 @app.get("/api/profiilit")
 async def profiilit():
+    palvelu = await tila.dj.palvelu()
     return [
         {
             "id": p.id,
@@ -197,7 +244,7 @@ async def profiilit():
             "kuvaus": p.kuvaus,
             # Näytetäänkö "Lisää myös suosikkeihin" (profiiliasetus allow_provider_favorites).
             # Taustapalvelu tarkistaa oikeuden joka tapauksessa itse.
-            "tidal_suosikit": p.allow_provider_favorites,
+            "tidal_suosikit": p.allow_provider_favorites and palvelu["suosikit"],
             "lahtopisteet": [
                 {"nimi": l.nimi, "satunnainen": l.satunnainen, "kaytettavissa": l.kaytettavissa,
                  # 3.2.0: siemenet tiilen alle
@@ -206,7 +253,8 @@ async def profiilit():
                 if l.nimi != TYKATYT and not (p.discovery and l.nimi == YLLATA)
             ] + [
                 # Yllätä minut (profiiliasetus discovery): uutta musiikkia lähellä profiilin makua.
-                {"nimi": YLLATA, "satunnainen": True, "yllatys": True, "kaytettavissa": True}
+                {"nimi": YLLATA, "satunnainen": True, "yllatys": True,
+                 "kaytettavissa": _yllatyksen_syy(p, palvelu) is None, "syy": _yllatyksen_syy(p, palvelu)}
                 for _ in [1] if p.discovery
             ] + [
                 # Automaattinen lähtöpiste: harmaana, kunnes profiililla on tykkäys tai suosikkiartisti.
@@ -255,6 +303,8 @@ async def _kaynnista_lahtopiste(profiili_id: str, nimi: str) -> dict:
     if pyynto.lahtopiste == YLLATA and profiili.discovery:
         # Kokoaminen kestää noin puoli minuuttia; toinen painallus (esim. toiselta puhelimelta)
         # ei käynnistä uutta kokoamista päällekkäin.
+        if (await tila.dj.palvelu()).get("samankaltaiset") is False:
+            raise virhe(409, "surprise_not_supported", "Yllätä minut: musiikkipalvelu ei tarjoa samankaltaisia artisteja.")
         if _yllatys_lukko.locked():
             raise virhe(409, "surprise_in_progress", "Yllätystä kootaan jo, odota hetki.")
         async with _yllatys_lukko:
@@ -297,6 +347,18 @@ async def _kaynnista_lahtopiste(profiili_id: str, nimi: str) -> dict:
 _esiasetusvahti = Esiasetusvahti()
 
 
+# 3.3.1: automaattisten lähtöpisteiden englanninkieliset rinnakkaisosoitteet ja nimet. Suomenkieliset
+# osoitteet (yllata-minut, tykatyt) pysyvät ennallaan, jotta tallennetut esiasetukset toimivat.
+ENGLANNIKSI = {YLLATA: ("surprise-me", "Surprise me"), TYKATYT: ("liked", "Liked")}
+VARATUT_NIMET = {n.casefold() for n in (YLLATA, TYKATYT, *(e[1] for e in ENGLANNIKSI.values()))}
+VARATUT_AVAIMET = {osoiteavain(YLLATA), osoiteavain(TYKATYT), *(e[0] for e in ENGLANNIKSI.values())}
+
+
+def _englanniksi(nimi: str) -> tuple[str, str]:
+    """(osoitteen osa, nimi) englanninkieliselle /preset-osoitteelle."""
+    return ENGLANNIKSI.get(nimi, (osoiteavain(nimi), nimi))
+
+
 def _lahtopisteiden_nimet(p: profiilit_mod.Profiili) -> list[str]:
     """Kaikki profiilin lähtöpisteet kuten käyttöliittymässä, myös Yllätä minut ja Tykätyt."""
     nimet = [l.nimi for l in p.lahtopisteet
@@ -321,9 +383,12 @@ async def esiasetusosoitteet(request: Request):
     """Lista osoitteista, jotka voi tallentaa WiiM Homen Open Network Streamiin.
     /esiasetus listaa suomenkieliset osoitteet, /preset englanninkieliset (sama toiminta)."""
     pohja = str(request.base_url).rstrip("/")
-    etuliite = "preset" if request.url.path.rstrip("/").endswith("/preset") else "esiasetus"
-    rivit = [f"{pohja}/{etuliite}/{p.id}/{osoiteavain(n)}   {p.nimi} · {n}"
-             for p in tila.profiilit for n in _lahtopisteiden_nimet(p)]
+    if request.url.path.rstrip("/").endswith("/preset"):
+        rivit = [f"{pohja}/preset/{p.id}/{_englanniksi(n)[0]}   {p.nimi} · {_englanniksi(n)[1]}"
+                 for p in tila.profiilit for n in _lahtopisteiden_nimet(p)]
+    else:
+        rivit = [f"{pohja}/esiasetus/{p.id}/{osoiteavain(n)}   {p.nimi} · {n}"
+                 for p in tila.profiilit for n in _lahtopisteiden_nimet(p)]
     return "\n".join(rivit) + "\n"
 
 
@@ -331,8 +396,8 @@ async def esiasetusosoitteet(request: Request):
 @app.api_route("/preset/{profiili_id}/{avain}", methods=["GET", "HEAD"])
 async def esiasetus(profiili_id: str, avain: str):
     profiili = next((p for p in tila.profiilit if p.id == profiili_id.lower()), None)
-    nimi = next((n for n in _lahtopisteiden_nimet(profiili) if osoiteavain(n) == avain.lower()),
-                None) if profiili else None
+    nimi = next((n for n in _lahtopisteiden_nimet(profiili)
+                 if avain.lower() in (osoiteavain(n), _englanniksi(n)[0])), None) if profiili else None
     if not nimi:
         log.warning("Esiasetus: tuntematon osoite /esiasetus/%s/%s", profiili_id, avain)
         raise HTTPException(404, "Tuntematon esiasetus. Osoitteet: /esiasetus")
@@ -438,8 +503,9 @@ class Arvio(BaseModel):
 @app.post("/api/tykkaa")
 async def tykkaa(pyynto: Arvio):
     _profiili(pyynto.profiili)
+    tidal = pyynto.tidal and (await tila.dj.palvelu())["suosikit"]
     try:
-        return await tila.dj.tykkaa_nyt(pyynto.profiili, pyynto.uri, tidal=pyynto.tidal)
+        return await tila.dj.tykkaa_nyt(pyynto.profiili, pyynto.uri, tidal=tidal)
     except EiOikeutta as e:
         raise _koodattu(403, e)
     except Ristiriita as e:
@@ -499,18 +565,22 @@ class Suosikkiartisti(BaseModel):
 @app.post("/api/suosikkiartistit")
 async def lisaa_suosikkiartisti(pyynto: Suosikkiartisti):
     profiili = _profiili(pyynto.profiili)
+    tidal = pyynto.tidal and (await tila.dj.palvelu())["suosikit"]
+    palvelu_virhe = None
     try:
-        tarkista_suosikkioikeus(tila.tk, profiili.id, pyynto.tidal)
+        tarkista_suosikkioikeus(tila.tk, profiili.id, tidal)
         # Musiikkipalveluun vain, jos profiilin asetus sallii ja käyttäjä valitsi; muuten vain DJ:n tietokantaan.
-        if pyynto.tidal:
-            await tila.dj.lisaa_tidal_suosikiksi(profiili.id, pyynto.uri, f"artisti {pyynto.nimi}")
+        # 3.3.1: DJ:n suosikkiartisti tallentuu aina; palvelun epäonnistuminen kerrotaan erikseen.
+        if tidal:
+            try:
+                await tila.dj.lisaa_tidal_suosikiksi(profiili.id, pyynto.uri, f"artisti {pyynto.nimi}")
+            except MAVirhe as e:
+                tidal, palvelu_virhe = False, e.detail()
     except EiOikeutta as e:
         raise _koodattu(403, e)
-    except MAVirhe as e:
-        raise _virhe(e)
-    uusi = tila.tk.lisaa_suosikkiartisti(profiili.id, pyynto.nimi, pyynto.uri, tidal=pyynto.tidal)
+    uusi = tila.tk.lisaa_suosikkiartisti(profiili.id, pyynto.nimi, pyynto.uri, tidal=tidal)
     log.info("[%s] suosikkiartisti %s: %s", profiili.id, "lisätty" if uusi else "oli jo", pyynto.nimi)
-    return {"lisatty": uusi, "nimi": pyynto.nimi, "tidal": pyynto.tidal}
+    return {"lisatty": uusi, "nimi": pyynto.nimi, "tidal": tidal, "palvelu_virhe": palvelu_virhe}
 
 
 class ProfiilinKohde(BaseModel):
@@ -755,7 +825,7 @@ class LahtopistePyynto(BaseModel):
 def _tarkista_lahtopiste(profiili: profiilit_mod.Profiili, pyynto: LahtopistePyynto,
                          lahtopiste_id: int | None) -> tuple[str, list[profiilit_mod.Siemen]]:
     nimi = _nimi(pyynto.nimi, "Lähtöpiste")
-    if nimi.casefold() in (YLLATA.casefold(), TYKATYT.casefold()):
+    if nimi.casefold() in VARATUT_NIMET or osoiteavain(nimi) in VARATUT_AVAIMET:
         raise virhe(400, "startpoint_reserved", f"'{nimi}' on automaattinen lähtöpiste. Valitse toinen nimi.", nimi=nimi)
     if any(l.nimi.casefold() == nimi.casefold() and l.id != lahtopiste_id for l in profiili.lahtopisteet):
         raise virhe(409, "startpoint_exists", f"Lähtöpiste '{nimi}' on jo olemassa.", nimi=nimi)
@@ -803,6 +873,9 @@ async def esiasetuspolut():
     suoran portin (sivupalkin kautta avattuna pyynnön oma osoite ei kelpaa WiiMille)."""
     return {
         "suora_portti": tila.suora_portti[1],
-        "esiasetukset": [{"polku": f"{p.id}/{osoiteavain(n)}", "kuvaus": f"{p.nimi} · {n}"}
+        # polku: /esiasetus/... (ennallaan), polku_en: /preset/... (3.3.1). nimi: lähtöpisteen nimi
+        # tunnisteena; käyttöliittymä kääntää automaattiset nimet.
+        "esiasetukset": [{"polku": f"{p.id}/{osoiteavain(n)}", "polku_en": f"{p.id}/{_englanniksi(n)[0]}",
+                          "kuvaus": f"{p.nimi} · {n}", "profiili": p.nimi, "nimi": n}
                          for p in tila.profiilit for n in _lahtopisteiden_nimet(p)],
     }

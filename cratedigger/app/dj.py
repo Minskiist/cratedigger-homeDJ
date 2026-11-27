@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+import time
 from dataclasses import dataclass, field
 
 from .ma_client import KoodattuVirhe, MAClient, MAVirhe
@@ -22,6 +23,10 @@ LOPPUUN_MARGINAALI_S = 20   # kappale kuunneltiin loppuun, jos jäljellä oli al
 # Toivetavat (3.2.0): molemmat soivat nykyisen kappaleen jälkeen.
 TOIVETAVAT = ("samankaltainen", "kanava")
 TAYDENNYS_VIIVE_S = 15      # toiveradion jälkeen: näin monen sekunnin päästä tarkistetaan jono
+PALVELUN_VALIMUISTI_S = 600  # providers-tiedot (3.3.1)
+# Tilanteet, joissa käyttäjän pitää ensin tehdä jotain (valita soitin, antaa token): jonovahti
+# odottaa hiljaa eikä kirjaa toistuvia varoituksia (3.3.1).
+ODOTUSKOODIT = ("choose_player", "token_missing", "token_invalid")
 EI_SOI_SYYT = {             # miksi toive alkoi heti: koodi käyttöliittymälle, teksti lokiin
     "muu": "soitin oli muussa käytössä",
     "ei_toistoa": "mikään ei soinut",
@@ -78,6 +83,45 @@ class DJ:
         # 3.2.0: jonon (toistotila, sekoitus) muutosten seuranta ja toivejonon täydennys
         self._jonoasetukset: tuple[str | None, bool] | None = None
         self._taydennys: asyncio.Task | None = None
+        # 3.3.1: musiikkipalvelun tiedot (providers, välimuistissa) ja jonovahdin odotustila
+        self._palvelu: dict | None = None
+        self._palvelu_haettu = 0.0
+        self._vahti_odottaa: str | None = None
+
+    # ---- musiikkipalvelu (3.3.1) ----
+
+    async def palvelu(self) -> dict:
+        """Musiikkipalvelun nimi ja ominaisuudet Music Assistantista (providers, vain luku).
+        {"nimi": "Tidal" | None, "suosikit": bool, "samankaltaiset": bool | None}
+        suosikit: voiko kappaleita ja artisteja lisätä palvelun suosikkeihin (library_*_edit).
+        samankaltaiset: tukeeko palvelu samankaltaisia artisteja (Yllätä minut); None = ei tiedossa.
+        Haetaan enintään 10 minuutin välein; virhetilanteessa ominaisuudet piilotetaan."""
+        if self._palvelu is not None and time.monotonic() - self._palvelu_haettu < PALVELUN_VALIMUISTI_S:
+            return self._palvelu
+        try:
+            tarjoajat = await self.ma.kutsu("providers") or []
+        except MAVirhe as e:
+            log.info("Musiikkipalvelun tietoja ei saatu (%s): suosikkien lisäys piilotetaan", e)
+            return {"nimi": None, "suosikit": False, "samankaltaiset": None}
+        palvelut = [p for p in tarjoajat if p.get("type") == "music" and p.get("available", True)
+                    and p.get("is_streaming_provider") and "search" in (p.get("supported_features") or [])]
+        if not palvelut:  # esim. vain paikalliset tiedostot
+            palvelut = [p for p in tarjoajat if p.get("type") == "music" and p.get("domain") != "builtin"
+                        and "search" in (p.get("supported_features") or [])]
+        # Varsinaiset musiikkipalvelut ensin: suosikit tai samankaltaiset artistit (esim. Tidal). Pelkkä
+        # radiohaku (RadioBrowser) ei kuulu nimeen.
+        kirjastot = [p for p in palvelut if {"library_tracks_edit", "similar_artists"} & set(p.get("supported_features") or [])]
+        palvelut = kirjastot or palvelut[:1]
+        ominaisuudet = set().union(*(set(p.get("supported_features") or []) for p in palvelut)) if palvelut else set()
+        self._palvelu = {
+            "nimi": " / ".join(dict.fromkeys(str(p.get("name")) for p in palvelut if p.get("name"))) or None,
+            "suosikit": bool(palvelut) and {"library_tracks_edit", "library_artists_edit"} <= ominaisuudet,
+            "samankaltaiset": "similar_artists" in ominaisuudet,
+        }
+        self._palvelu_haettu = time.monotonic()
+        log.info("Musiikkipalvelu: %s (suosikit %s, samankaltaiset artistit %s)", self._palvelu["nimi"] or "-",
+                 _paalla(self._palvelu["suosikit"]), _paalla(self._palvelu["samankaltaiset"]))
+        return self._palvelu
 
     # ---- soitin ----
 
@@ -88,7 +132,8 @@ class DJ:
         (esim. Chromecast tai DLNA), jolla ei ole jonoa, joten sitä ei käytetä.
         """
         if self._player_id is None:
-            soittimet = [p for p in await self.ma.kutsu("players/all") if p.get("type") == "player"]
+            soittimet = [p for p in await self.ma.kutsu("players/all")
+                         if p.get("type") == "player" and not _selainsoitin(p)]
             if not self.soittimen_nimi:
                 # Asetus puuttuu: kelpaa vain, jos Music Assistantissa on täsmälleen yksi soitin.
                 if len(soittimet) != 1:
@@ -665,11 +710,17 @@ class DJ:
             self.tk.peru_tykkays(profiili_id, tiedot["avain"])
             log.info("[%s] 👍 peruttu: %s – %s", profiili_id, tiedot["artisti"], tiedot["kappale"])
             return {"tykatty": False, "kappale": tiedot["kappale"], "tidal_pysyy": oli_tidalissa}
+        # 3.3.1: 👍 tallentuu aina. Palvelun suosikkeihin lisäys on erillinen yritys, jonka
+        # epäonnistuminen kerrotaan omana ilmoituksenaan (palvelu_virhe).
+        palvelu_virhe = None
         if tidal:
-            await self.lisaa_tidal_suosikiksi(profiili_id, tiedot["uri"], f"{tiedot['artisti']} – {tiedot['kappale']}")
+            try:
+                await self.lisaa_tidal_suosikiksi(profiili_id, tiedot["uri"], f"{tiedot['artisti']} – {tiedot['kappale']}")
+            except MAVirhe as e:
+                tidal, palvelu_virhe = False, e.detail()
         self.tk.tykkaa(profiili_id, tiedot, tidal=tidal)
         log.info("[%s] 👍 %s – %s%s", profiili_id, tiedot["artisti"], tiedot["kappale"], " (+ musiikkipalvelun suosikit)" if tidal else "")
-        return {"tykatty": True, "kappale": tiedot["kappale"], "tidal": tidal}
+        return {"tykatty": True, "kappale": tiedot["kappale"], "tidal": tidal, "palvelu_virhe": palvelu_virhe}
 
     async def lisaa_tidal_suosikiksi(self, profiili_id: str, uri: str, kuvaus: str) -> None:
         """Lisää kohteen (kappale tai artisti) musiikkipalvelun suosikkeihin Music Assistantin kautta.
@@ -678,7 +729,12 @@ class DJ:
         tarkista_suosikkioikeus(self.tk, profiili_id, True)
         if not uri:
             raise MAVirhe("Kohteella ei ole tunnistetta, suosikiksi lisäys ei onnistu.", "favorite_no_uri")
-        await self.ma.kutsu("music/favorites/add_item", profiili=profiili_id, item=uri)
+        nimi = (await self.palvelu()).get("nimi") or ""
+        try:
+            await self.ma.kutsu("music/favorites/add_item", profiili=profiili_id, item=uri)
+        except MAVirhe as e:
+            log.warning("[%s] musiikkipalvelun suosikkeihin lisäys epäonnistui: %s (%s): %s", profiili_id, kuvaus, uri, e)
+            raise MAVirhe(f"Musiikkipalvelu ei hyväksynyt suosikkia: {e}", "favorite_add_failed", palvelu=nimi) from e
         log.info("[%s] lisätty musiikkipalvelun suosikkeihin: %s (%s)", profiili_id, kuvaus, uri)
 
     async def en_tykkaa_nyt(self, profiili_id: str, uri: str | None) -> dict:
@@ -732,9 +788,19 @@ class DJ:
             try:
                 await self.vahdi_kerran()
                 virheita = 0
+                if self._vahti_odottaa:
+                    log.info("Jonovahti jatkaa (%s ratkesi)", self._vahti_odottaa)
+                    self._vahti_odottaa = None
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # vahti ei saa koskaan kaatua
+                koodi = getattr(e, "koodi", None)
+                if koodi in ODOTUSKOODIT:
+                    if self._vahti_odottaa != koodi:
+                        log.info("Jonovahti odottaa: %s", e)
+                        self._vahti_odottaa = koodi
+                    await asyncio.sleep(JONOVAHDIN_VALI_S)
+                    continue
                 virheita += 1
                 if virheita in (1, 10) or virheita % 100 == 0:
                     log.warning("Jonovahti: %s (%d. virhe peräkkäin)", e, virheita)

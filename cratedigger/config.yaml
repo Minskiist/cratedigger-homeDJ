@@ -4,7 +4,7 @@
 # Bump the version whenever the package changes: Home Assistant rebuilds
 # the app only when the version changes.
 name: Cratedigger
-version: "3.3.0"
+version: "3.3.1"
 slug: cratedigger
 description: Home DJ for Music Assistant – endless radio from your own starting points, with 👍/💩 learning.
 arch:

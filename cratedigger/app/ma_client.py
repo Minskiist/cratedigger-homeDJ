@@ -38,6 +38,9 @@ SALLITUT_KOMENNOT = frozenset({
     # tai toiveen (vain asetus pois; jono soi aina järjestyksessä ilman toistoa).
     "player_queues/repeat",
     "player_queues/shuffle",
+    # versio 3.3.1 (luvalla lisätty, vain luku): musiikkipalvelun nimi ja ominaisuudet (vain luku), jotta
+    # suosikkilappu ja Yllätä minut näytetään vain, jos palvelu tukee niitä.
+    "providers",
 })
 
 
@@ -77,6 +80,7 @@ class MAVirhe(KoodattuVirhe, RuntimeError):
 class MAClient:
     def __init__(self, url: str, token: str, suosikkioikeus: Callable[[str | None], bool] | None = None):
         self.url = url.rstrip("/")
+        self.token_puuttuu = not (token or "").strip()
         # Kertoo, saako profiili lisätä suosikkeja (profiilin asetus tietokannasta). Ilman sitä ei saa.
         self.suosikkioikeus = suosikkioikeus or (lambda _profiili: False)
         self._http = httpx.AsyncClient(
@@ -99,6 +103,8 @@ class MAClient:
                               komento=komento)
         elif komento not in SALLITUT_KOMENNOT:
             raise MAVirhe(f"Komento '{komento}' ei ole sallittujen listalla.", "command_not_allowed", komento=komento)
+        if self.token_puuttuu:
+            raise MAVirhe("Music Assistantin tunniste (token) puuttuu.", "token_missing")
         try:
             vastaus = await self._http.post("/api", json={"command": komento, "args": args},
                                             timeout=aikaraja or ODOTUSAJAT.get(komento, 30))
@@ -107,6 +113,10 @@ class MAClient:
                           komento=komento) from e
         except httpx.HTTPError as e:
             raise MAVirhe(f"Music Assistant ei vastaa: {e}", "ma_unreachable", virhe=str(e)) from e
+        if vastaus.status_code in (401, 403):
+            # 3.3.1: väärä tai poistettu token käyttäjälle ymmärrettävänä virheenä
+            raise MAVirhe(f"Music Assistant hylkäsi tunnisteen ({komento}: {vastaus.status_code}).", "token_invalid",
+                          komento=komento, status=vastaus.status_code)
         if vastaus.status_code != 200:
             raise MAVirhe(f"{komento} epäonnistui ({vastaus.status_code}): {vastaus.text[:300]}", "ma_command_failed",
                           komento=komento, status=vastaus.status_code)

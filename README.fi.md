@@ -41,8 +41,9 @@ English: [README.md](README.md)
 1. Home Assistantissa: **Asetukset → Sovellukset → Sovelluskauppa → ⋮ → Repositoriot**, lisää
    `https://github.com/Minskiist/cratedigger-homeDJ`
 2. Asenna **Cratedigger**.
-3. Luo Music Assistantissa long-lived token (**Settings → Profile**) ja liitä se sovelluksen
-   asetukseen `ma_token`.
+3. Luo Music Assistantissa token: **Settings → Profile → Long-lived access tokens → Create new
+   token**. Anna tokenille nimi (esim. `cratedigger`) ja kopioi se heti talteen: se näytetään vain
+   kerran. Liitä se sovelluksen asetukseen `ma_token`.
 4. Käynnistä sovellus ja avaa **Cratedigger** sivupalkista.
 
 Ohjeet: [cratedigger/DOCS.fi.md](cratedigger/DOCS.fi.md)

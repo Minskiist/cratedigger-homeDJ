@@ -92,11 +92,13 @@ def _tietokanta(hakemisto: Path) -> Path:
 
 def siirra_vanha_tietokanta(asetukset: Asetukset) -> bool:
     """Koti-DJ -> Cratedigger: jos tietokantaa ei vielä ole ja siirtokansiossa on vanha
-    koti-dj.sqlite3, se kopioidaan (SQLite backup, mukaan myös -wal-tiedoston muutokset).
-    Lähde nimetään tämän jälkeen .siirretty-päätteiseksi, jotta siirto tehdään vain kerran."""
+    koti-dj.sqlite3 tai (3.3.1) toisen Cratedigger-asennuksen cratedigger.sqlite3, se kopioidaan
+    (SQLite backup, mukaan myös -wal-tiedoston muutokset). Lähde nimetään tämän jälkeen
+    .siirretty-päätteiseksi, jotta siirto tehdään vain kerran."""
     kansio = asetukset.siirtokansio
-    lahde = kansio / VANHA_TIETOKANTA if kansio else None
-    if not lahde or not lahde.is_file() or asetukset.tietokanta.exists():
+    lahde = next((kansio / n for n in (TIETOKANTA, VANHA_TIETOKANTA) if (kansio / n).is_file()),
+                 None) if kansio else None
+    if not lahde or asetukset.tietokanta.exists():
         return False
     asetukset.tietokanta.parent.mkdir(parents=True, exist_ok=True)
     vanha, uusi = sqlite3.connect(lahde), sqlite3.connect(asetukset.tietokanta)
@@ -108,19 +110,17 @@ def siirra_vanha_tietokanta(asetukset: Asetukset) -> bool:
     for paate in ("", "-wal", "-shm"):
         if Path(f"{lahde}{paate}").exists():
             os.replace(f"{lahde}{paate}", f"{lahde}{paate}.siirretty")
-    log.info("Vanhan Koti-DJ:n tietokanta siirretty: %s -> %s", lahde, asetukset.tietokanta)
+    log.info("Tietokanta siirretty: %s -> %s", lahde, asetukset.tietokanta)
     return True
 
 
 def _home_assistantista(options: Path) -> Asetukset:
     data = json.loads(options.read_text(encoding="utf-8"))
+    # 3.3.1: puuttuva tunniste ei kaada sovellusta: käyttöliittymä näyttää ohjesivun (api/kunto).
     token = (data.get("ma_token") or "").strip()
     if not token:
-        raise RuntimeError(
-            "Music Assistant token is missing. Paste it into the app's Configuration tab "
-            "(ma_token) and restart. / Music Assistantin tunniste puuttuu: liitä se sovelluksen "
-            "asetuksiin (ma_token) ja käynnistä uudelleen."
-        )
+        log.warning("Music Assistant token is missing (ma_token). / Music Assistantin tunniste puuttuu: "
+                    "Cratedigger näyttää ohjeen sivullaan.")
     hakemisto = Path(os.environ.get("KOTIDJ_CONFIG_DIR", "/config"))
     return Asetukset(
         ma_url=(data.get("ma_url") or "").strip().rstrip("/"),
@@ -138,9 +138,9 @@ def _home_assistantista(options: Path) -> Asetukset:
 
 def _env_tiedostosta() -> Asetukset:
     env = {**_lue_env(OMA / ".env" if (OMA / ".env").exists() else JUURI / ".env"), **os.environ}
-    token = env.get("MA_TOKEN", "")
+    token = env.get("MA_TOKEN", "").strip()
     if not token:
-        raise RuntimeError("MA_TOKEN puuttuu. Luo .env-tiedosto mallin .env.example mukaan.")
+        log.warning("MA_TOKEN puuttuu .env-tiedostosta: Cratedigger näyttää ohjeen sivullaan.")
     url = env.get("MA_URL", "").strip().rstrip("/")
     if not url:
         raise RuntimeError("MA_URL puuttuu .env-tiedostosta (esim. http://<palvelin>:8095).")
